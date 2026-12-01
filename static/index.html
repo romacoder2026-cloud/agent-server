@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Google Antigravity Cloud</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css?v=4.1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#ffffff">
+</head>
+<body>
+
+  <!-- App Layout -->
+  <div class="app-layout">
+
+    <!-- Top Window Menu Bar (Antigravity Style) -->
+    <header class="window-header">
+      <div class="window-left">
+        <div class="window-nav">
+          <button class="nav-btn" id="btnNavBack" title="Назад">←</button>
+          <button class="nav-btn" id="btnNavForward" title="Вперед">→</button>
+          <button class="nav-btn" id="btnToggleSidebar" title="Панель проектов">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="9" y1="3" x2="9" y2="21"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="window-menus">
+          <span class="menu-item bold-title">Antigravity</span>
+          <span class="menu-item">File</span>
+          <span class="menu-item">View</span>
+          <span class="menu-item">Window</span>
+        </div>
+      </div>
+
+      <div class="window-right">
+        <button class="win-icon-btn" id="btnHeaderTerminal" title="Открыть консоль терминала (bash)">>_</button>
+        <button class="win-icon-btn" id="btnHeaderBrowser" title="Открыть встроенный браузер (авторизация и веб-автоматизация)">🌐</button>
+        <button class="btn-live-sparkle" id="btnOpenGeminiLive" title="Голосовой Live-диалог со студийным голосом для обсуждения идей">
+          <span class="live-dot-pulse"></span>
+          <span>✨ Gemini Live</span>
+        </button>
+        <button class="win-icon-btn" id="btnThemeToggle" title="Сменить тему (Светлая/Темная)">🌓</button>
+        <div class="auth-badge" id="googleProBadge" title="Нажмите для управления аккаунтами Google Pro">
+          <span class="pulse-dot"></span>
+          <span class="badge-text" id="badgeAccount">recruiterclub.bot@gmail.com</span>
+          <span class="caret-down">▾</span>
+        </div>
+        <div class="window-controls">
+          <button class="win-btn" title="Свернуть">—</button>
+          <button class="win-btn" title="Развернуть">▢</button>
+          <button class="win-btn close" title="Закрыть">✕</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace (Sidebar + Chat Area) -->
+    <div class="workspace-body">
+
+      <!-- Left Sidebar Backdrop for Mobile -->
+      <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+      <!-- Left Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-top">
+          <button class="btn-new-chat" id="btnNewChat">
+            <span class="plus-icon">+</span>
+            <span>New Conversation</span>
+          </button>
+
+          <nav class="sidebar-nav">
+            <a href="#" class="nav-link" id="btnHistory">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+              <span>Conversation History</span>
+            </a>
+            <a href="#" class="nav-link" id="btnScheduled">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 16 14"></polyline></svg>
+              <span>Scheduled Tasks</span>
+            </a>
+          </nav>
+
+          <div class="projects-header">
+            <span class="projects-title">Projects</span>
+            <div class="projects-actions">
+              <button class="icon-btn" id="btnCreateProjectModal" title="Создать новый проект в облаке">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              </button>
+              <button class="icon-btn" id="btnRefreshProjects" title="Обновить проекты">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Scrollable Projects List matching the screenshot -->
+        <div class="projects-list" id="projectsList"></div>
+
+        <!-- Sidebar Footer -->
+        <div class="sidebar-footer">
+          <button class="footer-btn" id="btnOpenSettings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <span>Settings</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Chat Container -->
+      <main class="main-content">
+
+        <!-- Top Breadcrumb & Actions Bar -->
+        <div class="content-toolbar">
+          <div class="breadcrumbs">
+            <span class="crumb-project" id="crumbProject" title="Нажмите для переименования">Агент</span>
+            <button class="btn-crumb-rename" id="btnRenameProject" title="Переименовать проект">✏️</button>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-task" id="crumbTask">Бесплатный Сервер Для Антигравити</span>
+          </div>
+
+          <div class="toolbar-actions">
+            <div class="git-badge" id="gitStatusBadge" title="Git статус ветки">
+              <span class="git-icon">⎇</span>
+              <span id="gitBranchName">main</span>
+              <span class="git-changes" id="gitChangesBadge">0</span>
+            </div>
+
+            <!-- Project Files Explorer Button -->
+            <button class="btn-action-outline" id="btnToggleFiles" title="Файлы текущего проекта">
+              <span>📁 Файлы (<span id="filesCountBadge">0</span>)</span>
+            </button>
+            <button class="btn-action-outline" id="btnBackupProject" title="Создать снапшот проекта в Storj S3 25GB">
+              <span>💾 Бэкап в S3</span>
+            </button>
+
+            <button class="btn-action-primary" id="btnRestartUpdate" title="Перезапустить / синхронизировать">
+              <span>Restart to Update →</span>
+            </button>
+            <button class="btn-action-icon" id="btnToolbarMenu" title="Меню">⋮</button>
+            <button class="btn-action-outline" id="btnOpenTerminal" title="Открыть Терминал сервера">
+              <span class="ide-logo">A</span>
+              <span>Install IDE / Terminal</span>
+            </button>
+            <button class="btn-action-icon" id="btnToggleLayout" title="Раскладка">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Conversation Feed -->
+        <div class="chat-feed" id="chatFeed"></div>
+
+        <!-- Floating Antigravity Input Box -->
+        <div class="chat-input-wrapper">
+
+          <!-- Actions & Tools Popup Menu (+) -->
+          <div class="tools-popup" id="toolsPopup" style="display:none;">
+            <div class="tools-popup-title">Быстрые действия и инструменты</div>
+            <div class="tool-popup-item" data-cmd="$ ls -la">
+              <span class="tool-icon">💻</span>
+              <div class="tool-info">
+                <span class="tool-name">Терминал (bash)</span>
+                <span class="tool-desc">Выполнить команду ls -la в проекте</span>
+              </div>
+            </div>
+            <div class="tool-popup-item" data-cmd="git status">
+              <span class="tool-icon">⎇</span>
+              <div class="tool-info">
+                <span class="tool-name">Git статус</span>
+                <span class="tool-desc">Проверить ветку и изменения</span>
+              </div>
+            </div>
+            <div class="tool-popup-item" data-cmd="Проанализируй проект и исправь ошибки">
+              <span class="tool-icon">⚡</span>
+              <div class="tool-info">
+                <span class="tool-name">Аудит и исправление кода</span>
+                <span class="tool-desc">Автоматический поиск и устранение багов</span>
+              </div>
+            </div>
+            <div class="tool-popup-item" data-cmd="Синхронизируй проект с Storj S3 25GB">
+              <span class="tool-icon">☁️</span>
+              <div class="tool-info">
+                <span class="tool-name">Синхронизация Storj 25GB</span>
+                <span class="tool-desc">Сохранить снапшот файлов в S3</span>
+              </div>
+            </div>
+            <div class="tool-popup-item" id="btnToolOpenTerminal">
+              <span class="tool-icon">💻</span>
+              <div class="tool-info">
+                <span class="tool-name">Консоль терминала</span>
+                <span class="tool-desc">Интерактивный bash PTY в проекте</span>
+              </div>
+            </div>
+            <div class="tool-popup-item" id="btnToolOpenBrowser">
+              <span class="tool-icon">🌐</span>
+              <div class="tool-info">
+                <span class="tool-name">Браузер (Web View & Auth)</span>
+                <span class="tool-desc">Авторизация в сервисах и веб-страницы</span>
+              </div>
+            </div>
+            <div class="tool-popup-item" id="btnToolAttachFile">
+              <span class="tool-icon">📎</span>
+              <div class="tool-info">
+                <span class="tool-name">Прикрепить файл</span>
+                <span class="tool-desc">Загрузить файл в рабочую папку</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Slash Commands Autocomplete Popup -->
+          <div class="slash-popup" id="slashPopup" style="display:none;">
+            <div class="slash-popup-header">Slash Commands (Google Antigravity)</div>
+            <div class="slash-item active" data-cmd="/goal">
+              <span class="slash-name">/goal</span>
+              <span class="slash-desc">Автономная задача до полного достижения цели</span>
+            </div>
+            <div class="slash-item" data-cmd="/schedule">
+              <span class="slash-name">/schedule</span>
+              <span class="slash-desc">Запуск по расписанию (cron) или таймер</span>
+            </div>
+            <div class="slash-item" data-cmd="/browser">
+              <span class="slash-name">/browser</span>
+              <span class="slash-desc">Управление веб-браузером и тестирование</span>
+            </div>
+            <div class="slash-item" data-cmd="/grill-me">
+              <span class="slash-name">/grill-me</span>
+              <span class="slash-desc">Интерактивное интервью по архитектуре проекта</span>
+            </div>
+            <div class="slash-item" data-cmd="/boost">
+              <span class="slash-name">/boost</span>
+              <span class="slash-desc">Глубокие рассуждения и строгая верификация</span>
+            </div>
+            <div class="slash-item" data-cmd="/learn">
+              <span class="slash-name">/learn</span>
+              <span class="slash-desc">Сохранить паттерны и правила для будущих задач</span>
+            </div>
+            <div class="slash-item" data-cmd="/teamwork-preview">
+              <span class="slash-name">/teamwork-preview</span>
+              <span class="slash-desc">Команда автономных субагентов для проекта</span>
+            </div>
+          </div>
+
+          <div class="input-card">
+            <!-- Recording Voice Status Indicator with Waveform & Live Hardware Level -->
+            <div class="voice-status-bar" id="voiceStatusBar" style="display:none;">
+              <div class="voice-wave">
+                <span class="bar"></span><span class="bar"></span><span class="bar"></span><span class="bar"></span>
+              </div>
+              <span id="voiceStatusText">Идет запись голоса... Говорите задачу</span>
+              <div class="mic-level-box" title="Реальный уровень звука с микрофона" style="display:flex; align-items:center; gap:6px; margin-left:auto;">
+                <span style="font-size:11px; color:#6b7280; font-weight:500;">Сигнал:</span>
+                <div style="width:50px; height:8px; background:rgba(0,0,0,0.1); border-radius:4px; overflow:hidden;">
+                  <div id="micLevelFill" style="width:0%; height:100%; background:#10b981; transition:width 0.08s ease;"></div>
+                </div>
+                <select id="micDeviceSelect" style="display:none; font-size:11px; padding:2px 4px; border:1px solid #d1d5db; border-radius:4px; background:#fff; max-width:130px; outline:none;" title="Выбрать активный микрофон"></select>
+              </div>
+            </div>
+
+            <textarea
+              class="task-textarea"
+              id="taskInput"
+              rows="1"
+              placeholder="Введите задачу для проекта или нажмите микрофон..."
+              autocomplete="off"
+            ></textarea>
+
+            <div class="input-bottom-bar">
+              <div class="input-tools-left">
+                <button class="tool-btn-icon" id="btnAttach" title="Инструменты и команды">+</button>
+                <div class="model-pill" id="btnSelectModel">
+                  <span class="sparkle-icon">✦</span>
+                  <span id="currentModelName">Gemini 3.1 Flash</span>
+                  <span class="caret-icon">^</span>
+                </div>
+              </div>
+
+              <div class="input-tools-right">
+                <!-- Live Voice Mode Toggle Pill -->
+                <button class="btn-live-sparkle-pill" id="btnLiveChatToggle" type="button" title="Живой голосовой диалог с Antigravity (Live-режим)">
+                  <span class="live-dot-pulse"></span>
+                  <span class="live-pill-text">✨ Live</span>
+                </button>
+
+                <!-- Voice Dictation Circle -->
+                <button class="btn-circle-mic" id="btnMic" type="button" title="Голосовой ввод (нажмите для диктовки)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="22"></line>
+                  </svg>
+                </button>
+
+                <!-- Blue Arrow Send Circle -->
+                <button class="btn-circle-send" id="btnSend" type="button" title="Отправить задачу">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </main>
+
+      
+      <!-- Auxiliary Right Pane (Subagents, Artifacts, Files Changed, Terminal) -->
+      <aside class="auxiliary-pane" id="auxiliaryPane">
+        <div class="aux-header">
+          <div class="aux-tabs">
+            <button class="aux-tab-btn active" data-tab="subagents">Subagents</button>
+            <button class="aux-tab-btn" data-tab="artifacts">Artifacts</button>
+            <button class="aux-tab-btn" data-tab="files-changed">Files Changed</button>
+            <button class="aux-tab-btn" data-tab="terminal">Terminal</button>
+          </div>
+          <button class="aux-close-btn" id="btnCloseAuxPane" title="Закрыть панель">✕</button>
+        </div>
+
+        <div class="aux-body">
+          <!-- Tab 1: Subagents -->
+          <div class="aux-tab-content active" id="tabContentSubagents">
+            <div class="aux-section-title">Active Subagent Tree</div>
+            <div class="subagent-tree-list" id="subagentsTreeList">
+              <div class="subagent-card">
+                <div class="subagent-card-header">
+                  <span class="subagent-badge-parent">MAIN</span>
+                  <strong>Antigravity Orchestrator</strong>
+                  <span class="subagent-status-dot online"></span>
+                </div>
+                <div class="subagent-role">Role: Lead Architect & Autonomous Executor</div>
+                <div class="subagent-model">Model: Gemini 3.8 Flash (High)</div>
+              </div>
+              <div class="subagent-card child">
+                <div class="subagent-card-header">
+                  <span class="subagent-badge-child">SUB</span>
+                  <strong>Code Researcher</strong>
+                  <span class="subagent-status-dot idle"></span>
+                </div>
+                <div class="subagent-role">Role: Codebase Exploration & Search</div>
+                <div class="subagent-model">Workspace: inherit</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Artifacts -->
+          <div class="aux-tab-content" id="tabContentArtifacts">
+            <div class="aux-section-title">Project Artifacts & Plans</div>
+            <div class="artifacts-list" id="artifactsListContainer">
+              <p style="color:var(--text-muted); font-size:13px; padding:10px;">Загрузка артефактов...</p>
+            </div>
+          </div>
+
+          <!-- Tab 3: Files Changed / Diff -->
+          <div class="aux-tab-content" id="tabContentFilesChanged">
+            <div class="aux-section-title">
+              <span>Working Tree Diff</span>
+              <button class="btn-action-outline" id="btnRefreshDiff" style="padding:2px 8px; font-size:11px;">Обновить</button>
+            </div>
+            <div class="diff-viewer-container" id="diffViewerContainer">
+              <p style="color:var(--text-muted); font-size:13px; padding:10px;">Нет несохраненных изменений (Clean working directory).</p>
+            </div>
+          </div>
+
+          <!-- Tab 4: Embedded Terminal -->
+          <div class="aux-tab-content" id="tabContentTerminal" style="padding:0; height:100%;">
+            <iframe src="https://agent-master-server-up92.onrender.com/terminal/" class="aux-terminal-frame" id="auxTerminalFrame"></iframe>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Slide-over Files Drawer -->
+      <div class="files-drawer" id="filesDrawer">
+        <div class="drawer-header">
+          <h3 id="drawerProjectTitle">Файлы проекта</h3>
+          <button class="modal-close-btn" id="btnCloseFiles">✕</button>
+        </div>
+        <div class="drawer-body" id="filesListContainer">
+          <p style="color:var(--text-muted); font-size:13px;">Загрузка файлов...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create New Project Modal -->
+  <div class="modal-overlay" id="modalCreateProject">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>Создать новый проект Antigravity</h3>
+        <button class="modal-close-btn" id="btnCloseCreateProj">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-item">
+          <label>Название проекта:</label>
+          <input type="text" class="setting-input" id="newProjNameInput" placeholder="Например: Новый сайт или Telegram Бот">
+        </div>
+        <div class="setting-item">
+          <label>Начальная цель / описание задачи:</label>
+          <input type="text" class="setting-input" id="newProjTaskInput" placeholder="Например: Разработка B2B платформы">
+        </div>
+        <div class="setting-hint">
+          ⚡ На сервере создастся отдельная папка в <code>/app/workspace/</code> и в облаке Storj S3. Все команды и файлы агента будут изолированы в этой папке.
+        </div>
+        <button class="btn-action-primary" id="btnConfirmCreateProj" style="justify-content:center; padding:10px;">
+          Создать проект и открыть папку
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Code Editor Modal -->
+  <div class="modal-overlay" id="modalFileViewer">
+    <div class="modal-container-large">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-weight:600;" id="fileViewerTitle">Редактор кода</span>
+          <span class="badge-sub" id="fileEditorPath"></span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button class="btn-action-primary" id="btnSaveEditedFile" style="padding:6px 12px; font-size:12px;">💾 Сохранить (Ctrl+S)</button>
+          <button class="modal-close-btn" id="btnCloseFileViewer">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" style="padding:0; flex:1; display:flex; flex-direction:column;">
+        <textarea class="code-editor-area" id="fileEditorArea" spellcheck="false"></textarea>
+      </div>
+    </div>
+  </div>
+
+  
+  <!-- Google Accounts Manager Modal -->
+  <div class="modal-overlay" id="modalAccounts">
+    <div class="modal-container">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-weight:700;">Google Аккаунты (Antigravity Pro)</span>
+        </div>
+        <button class="modal-close-btn" id="btnCloseAccounts">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="accounts-header-desc">
+          Управляйте пулом Google Pro аккаунтов. Если на одном закончатся лимиты — мгновенно переключайтесь на другой в 1 клик.
+        </div>
+
+        <div class="accounts-list-container" id="accountsListContainer">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <!-- Add New Account Section -->
+        <div class="add-account-section">
+          <div class="section-title">➕ Подключить новый Google Pro аккаунт</div>
+          <div class="oauth-steps">
+            <button class="btn-action-primary" id="btnStartGoogleOAuth" style="width:100%; justify-content:center;">
+              1. 🔗 Получить ссылку для входа в Google
+            </button>
+            <div style="display:flex; gap:8px; margin-top:8px;">
+              <input type="text" class="setting-input" id="oauthCodeInputModal" placeholder="Вставьте код авторизации от Google...">
+              <button class="btn-action-primary" id="btnSubmitGoogleCode" style="white-space:nowrap;">
+                2. ✅ Подключить
+              </button>
+            </div>
+            <div id="oauthModalStatus" style="font-size:12px; color:var(--text-muted); margin-top:6px; display:none;"></div>
+          </div>
+
+          <div style="margin-top:14px; text-align:center;">
+            <button class="link-btn" id="btnToggleManualToken">или вставить готовый JSON токена ▼</button>
+          </div>
+          <div id="manualTokenBox" style="display:none; margin-top:8px;">
+            <textarea class="setting-input" id="manualTokenJsonInput" rows="3" placeholder='Вставьте JSON токена или base64...'></textarea>
+            <button class="btn-action-outline" id="btnSaveManualToken" style="margin-top:6px; width:100%;">Сохранить токен в пул</button>
+          </div>
+        </div>
+
+        <div style="margin-top:16px; border-top:1px solid var(--border-color); padding-top:12px; display:flex; justify-content:space-between; align-items:center;">
+          <button class="btn-danger-outline" id="btnLogoutActiveAccount">🚪 Выйти из текущего аккаунта</button>
+          <span style="font-size:11px; color:var(--text-muted);">Автосохранение в Storj S3 25GB</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task History Modal -->
+  <div class="modal-overlay" id="modalHistoryViewer">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>История выполненных задач</h3>
+        <button class="modal-close-btn" id="btnCloseHistoryViewer">✕</button>
+      </div>
+      <div class="modal-body" id="historyListContainer">
+        <p style="color:var(--text-muted); font-size:13px;">История пуста.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Terminal Modal (Interactive Web Terminal) -->
+  <div class="modal-overlay" id="modalTerminal">
+    <div class="modal-container-large">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-weight:600;">💻 Cloud Linux Terminal (agy v1.2.14)</span>
+          <span class="badge-online">Render Online</span>
+        </div>
+        <button class="modal-close-btn" id="btnCloseTerminal">✕</button>
+      </div>
+      <div class="modal-body-terminal">
+        <iframe src="https://agent-master-server-up92.onrender.com/terminal/" id="terminalFrame"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Browser Modal (Web Auth & Automated Workflows) -->
+  <div class="modal-overlay" id="modalBrowser">
+    <div class="modal-container-large modal-container-browser">
+      <div class="modal-header browser-header">
+        <div class="browser-nav-bar">
+          <button class="browser-btn" id="btnBrowserBack" title="Назад">◀</button>
+          <button class="browser-btn" id="btnBrowserForward" title="Вперед">▶</button>
+          <button class="browser-btn" id="btnBrowserReload" title="Обновить">↻</button>
+          <div class="browser-url-wrapper">
+            <span class="browser-lock-icon">🔒</span>
+            <input type="text" class="browser-url-input" id="browserUrlInput" placeholder="https://..." value="https://www.google.com">
+            <button class="browser-go-btn" id="btnBrowserGo">Перейти</button>
+          </div>
+          <button class="browser-btn browser-auth-btn" id="btnBrowserPopup" title="Открыть окно авторизации (без ошибки 403 Google)">🔑 Окно входа</button>
+          <button class="browser-btn" id="btnBrowserImportCookies" title="Импортировать сессию из вашего браузера (Cookie-Editor JSON)">🍪 Импорт Cookies</button>
+          <button class="browser-btn" id="btnBrowserAgentView" title="Снимок страницы через серверного агента">⚡ Снимок агента</button>
+          <button class="browser-btn" id="btnBrowserExternal" title="Открыть в новой вкладке браузера">↗</button>
+        </div>
+        <button class="modal-close-btn" id="btnCloseBrowser">✕</button>
+      </div>
+      <div class="browser-quick-links">
+        <button class="quick-link-chip" data-url="https://www.google.com">Google</button>
+        <button class="quick-link-chip" data-url="https://accounts.google.com">Google Auth</button>
+        <button class="quick-link-chip" data-url="https://github.com/login">GitHub</button>
+        <button class="quick-link-chip" data-url="https://web.telegram.org">Telegram Web</button>
+        <button class="quick-link-chip" data-url="https://dashboard.render.com">Render</button>
+        <button class="quick-link-chip" data-url="https://antigravity.google.com">Antigravity</button>
+      </div>
+      <div class="browser-security-banner" id="browserSecurityBanner" style="display:none; align-items:center; justify-content:space-between; padding:8px 16px; background:#fef3c7; border-bottom:1px solid #fde68a; font-size:12px; color:#92400e;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span>🔒</span>
+          <span>Google и сервисы безопасности блокируют вход внутри фреймов (ошибка 403). Нажмите:</span>
+        </div>
+        <button class="browser-banner-btn" id="btnBannerOpenAuth" style="background:#d97706; color:#ffffff; border:none; padding:4px 12px; border-radius:6px; cursor:pointer; font-weight:600; font-size:11px;">Открыть окно входа ↗</button>
+      </div>
+      <div class="modal-body-browser">
+        <div class="browser-canvas-wrapper" id="browserCanvasWrapper">
+          <canvas id="browserStreamCanvas" width="1280" height="800"></canvas>
+          <div class="browser-stream-loader" id="browserStreamLoader">
+            <div class="stream-spinner"></div>
+            <span id="browserStreamStatusText">Подключение к облачному Chromium...</span>
+          </div>
+        </div>
+        <iframe id="browserIframe" src="about:blank" style="display:none;" sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"></iframe>
+        <div class="browser-screenshot-view" id="browserScreenshotView" style="display:none;">
+          <img id="browserScreenshotImg" src="" alt="Web snapshot">
+        </div>
+        <div class="browser-agent-overlay" id="browserAgentOverlay" style="display:none;">
+          <div class="browser-agent-status">
+            <span class="process-spinner">✦</span>
+            <span id="browserAgentText">Загрузка страницы...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Import Cookies -->
+  <div class="modal-overlay" id="modalImportCookies" style="z-index: 99999;">
+    <div class="modal-container" style="max-width: 540px; background: #ffffff; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); overflow: hidden;">
+      <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid #f1f5f9;">
+        <h3 class="modal-title" style="margin:0; font-size:16px; font-weight:700; color:#0f172a;">🍪 Перенос сессии в облако (Импорт Cookies)</h3>
+        <button class="modal-close-btn" id="btnCloseImportCookies" style="background:none; border:none; font-size:18px; cursor:pointer;">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <p style="font-size: 13px; color: #64748b; margin-top:0; margin-bottom: 12px; line-height: 1.5;">
+          Экспортируйте cookies сайта (Google, GitHub и т.д.) через бесплатное расширение <b>Cookie-Editor</b> на вашем компьютере и вставьте их сюда. Сессия сохранится в облаке <b>Storj 25GB</b> навсегда!
+        </p>
+        <textarea id="cookiesJsonInput" placeholder='[{"name":"SID","value":"..."},{"name":"SSID","value":"..."}]' style="width: 100%; height: 160px; font-family: monospace; font-size: 11px; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; box-sizing: border-box; resize: vertical; outline: none;"></textarea>
+        <div id="cookieImportStatus" style="font-size:12px; margin-top:8px; display:none;"></div>
+        <div style="margin-top: 16px; display: flex; justify-content: flex-end; gap: 10px;">
+          <button class="btn btn-secondary" id="btnCancelImportCookies" style="padding: 8px 16px; border-radius:8px; border:1px solid #cbd5e1; background:#f8fafc; cursor:pointer;">Отмена</button>
+          <button class="btn btn-primary" id="btnSubmitImportCookies" style="padding: 8px 18px; border-radius:8px; border:none; background: #2563eb; color: #fff; font-weight: 600; cursor:pointer;">Сохранить в Storj S3 ⚡</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay" id="modalSettings">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>Antigravity Settings</h3>
+        <button class="modal-close-btn" id="btnCloseSettings">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-item">
+          <label>Google Pro Account:</label>
+          <div class="account-card-active">
+            <span class="badge-active-dot"></span>
+            <strong>recruiterclub.bot@gmail.com</strong>
+            <span class="badge-sub">Google Pro Active</span>
+          </div>
+          <p class="setting-hint">Авторизация подтверждена. Доступен Gemini 3.8 Flash (High) с повышенными лимитами подписки.</p>
+        </div>
+
+        <div class="setting-item">
+          <label>Remote Control Dashboard:</label>
+          <a href="https://antigravity.google.com" target="_blank" class="btn-action-primary" style="text-decoration:none; display:inline-flex; width:auto;">
+            Открыть antigravity.google.com ↗
+          </a>
+          <p class="setting-hint">Имя удаленного инстанса на сервере: <code>AgentMasterCloud</code></p>
+        </div>
+
+        <div class="setting-item">
+          <label>Cloud Storage (Storj 25 GB S3):</label>
+          <div class="setting-val" id="storjStatusText">Подключено (Bucket: agent-vault)</div>
+        </div>
+
+        <div class="setting-item">
+          <label>Backend URL (Render):</label>
+          <input type="text" class="setting-input" id="settingServerUrl" value="https://agent-master-server-up92.onrender.com">
+          <button class="btn-action-outline" id="btnSaveServerUrl" style="margin-top:8px;">Сохранить адрес</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Model Selection Dropdown -->
+  <div class="dropdown-menu" id="modelDropdown">
+    <div class="dropdown-item active" data-model="Gemini 3.8 Flash Medium">
+      <div class="dd-title">✦ Gemini 3.8 Flash Medium</div>
+      <div class="dd-desc">Оптимальная скорость и рассуждения (Google Pro)</div>
+    </div>
+    <div class="dropdown-item" data-model="Gemini 3.8 Flash (High)">
+      <div class="dd-title">⚡ Gemini 3.8 Flash (High)</div>
+      <div class="dd-desc">Максимальная глубина анализа и кодинга</div>
+    </div>
+    <div class="dropdown-item" data-model="Gemini 3.1 Pro">
+      <div class="dd-title">🧠 Gemini 3.1 Pro</div>
+      <div class="dd-desc">Комплексная архитектура и планирование</div>
+    </div>
+    <div class="dropdown-item" data-model="Direct Bash Engine">
+      <div class="dd-title">💻 Прямой Bash в терминал</div>
+      <div class="dd-desc">Выполнение shell команд на сервере</div>
+    </div>
+  </div>
+
+  <!-- Attach Menu Dropdown -->
+  <div class="dropdown-menu" id="attachDropdown">
+    <div class="dropdown-item" id="actUploadFile">
+      <div class="dd-title">📁 Загрузить файл в Storj 25GB</div>
+      <div class="dd-desc">Сохранить файл в облачное хранилище</div>
+    </div>
+    <div class="dropdown-item" id="actInsertBash">
+      <div class="dd-title">💻 Вставить префикс команды ($)</div>
+      <div class="dd-desc">Прямой вызов shell команды</div>
+    </div>
+    <div class="dropdown-item" id="actClearChat">
+      <div class="dd-title">🗑 Очистить историю диалога</div>
+      <div class="dd-desc">Начать с чистого листа</div>
+    </div>
+  </div>
+
+  <!-- Gemini Live Voice Brainstorm Modal -->
+  <div class="modal-overlay" id="modalGeminiLive">
+    <div class="modal-container-live">
+      <div class="live-modal-header">
+        <div class="live-header-brand">
+          <span class="live-header-icon">✦</span>
+          <div>
+            <div style="font-weight:700; font-size:14px; color:#fff;">Gemini Live Brainstorm</div>
+            <div style="font-size:11px; color:#a1a1aa;" id="liveActiveModelBadge">Каскад: Gemini 3.1 Flash Lite • Edge Studio</div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div class="live-voice-selector" id="liveVoiceName">🎙 Dmitry Studio (Edge Neural)</div>
+          <button class="modal-close-btn" id="btnCloseGeminiLive">✕</button>
+        </div>
+      </div>
+
+      <div class="live-modal-body">
+        <!-- Glowing Soundwave Plasma Orb -->
+        <div class="live-orb-container">
+          <div class="live-orb" id="liveOrb">
+            <div class="orb-ring ring-1"></div>
+            <div class="orb-ring ring-2"></div>
+            <div class="orb-ring ring-3"></div>
+            <div class="orb-core"></div>
+          </div>
+        </div>
+
+        <!-- Real-time Hardware Microphone Volume VU Meter -->
+        <div class="live-volume-meter" title="Индикатор громкости вашего микрофона">
+          <div class="live-volume-bar" id="liveVolumeBar"></div>
+        </div>
+
+        <div class="live-status-text" id="liveStatusText">Нажмите «Начать диалог» для живого обсуждения идеи</div>
+
+        <!-- Live Subtitles & Dialogue History -->
+        <div class="live-dialog-box" id="liveDialogBox">
+          <div class="live-msg-bubble assistant">
+            👋 Привет! Я готов обсудить любые идеи для проекта. Говорите голосом — я отвечу кратко и по делу!
+          </div>
+        </div>
+
+        <!-- Quick Text Input Backup -->
+        <div class="live-input-row">
+          <input type="text" id="liveTextInput" class="live-text-input" placeholder="Или напишите мысль текстом и нажмите Enter...">
+          <button id="btnLiveSendText" class="btn-live-send" title="Отправить текст">➤</button>
+        </div>
+      </div>
+
+      <div class="live-modal-footer">
+        <div class="live-controls-row">
+          <button class="btn-live-mic active" id="btnLiveMicToggle" title="Включить / Выключить микрофон">
+            <span id="liveMicIcon">🎙</span>
+            <span id="liveMicLabel">Слушаю вас</span>
+          </button>
+
+          <button class="btn-action-outline" id="btnLiveStopAudio" title="Остановить текущую речь Gemini">
+            ⏹ Молчать
+          </button>
+
+          <button class="btn-transfer-antigravity" id="btnTransferPrompt" title="Завершить обсуждение и перенести ТЗ в окно ввода Antigravity">
+            <span>🚀 Сформировать промпт в Antigravity</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="filePicker" style="display:none;">
+
+  <script src="app.js?v=5.3"></script>
+</body>
+</html>

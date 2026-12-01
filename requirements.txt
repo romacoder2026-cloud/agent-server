@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+google-genai
+supabase
+boto3
+websockets
+pydantic
+httpx
+python-dotenv
+python-multipart
+psutil
+edge-tts
+playwright
