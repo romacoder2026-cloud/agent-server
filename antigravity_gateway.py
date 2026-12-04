@@ -1,5 +1,6 @@
 import os
 import sys
+import copy
 import json
 import time
 import uuid
@@ -466,6 +467,19 @@ def convert_openai_to_gemini(req_data: dict) -> dict:
     if system_text.strip():
         payload["systemInstruction"] = {"parts": [{"text": system_text.strip()}]}
 
+    gen_cfg = {}
+    if req_data.get("temperature") is not None:
+        gen_cfg["temperature"] = req_data["temperature"]
+    if req_data.get("top_p") is not None:
+        gen_cfg["topP"] = req_data["top_p"]
+    if req_data.get("max_tokens") is not None:
+        gen_cfg["maxOutputTokens"] = req_data["max_tokens"]
+    effort = str(req_data.get("reasoning_effort") or "").strip().upper()
+    if effort in ("LOW", "MEDIUM", "HIGH"):
+        gen_cfg["thinkingConfig"] = {"thinkingLevel": effort}
+    if gen_cfg:
+        payload["generationConfig"] = gen_cfg
+
     if declarations:
         payload["tools"] = [{"functionDeclarations": declarations}]
         raw_tc = req_data.get("tool_choice") or "auto"
@@ -795,7 +809,9 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
         models_to_try = list(default_chain)
         if requested_model:
             rm = requested_model.strip().lower()
-            if rm in exact_upstream_models:
+            if rm in ("gemini-4-hydrogen-medium", "hydrogen-medium", "gemini-4-hydrogen"):
+                models_to_try = ["gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gemini-3-flash", "gemini-3.5-flash-lite"]
+            elif rm in exact_upstream_models:
                 models_to_try = [rm] + [m for m in default_chain if m != rm]
             elif any(k in rm for k in ("hydrogen", "gemini-4", "pro", "opus", "gpt-4o")):
                 models_to_try = ["gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gemini-3-flash", "gemini-3.5-flash-lite"]
@@ -815,11 +831,16 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
 
         quota_exhausted_on_account = False
         for model_name in models_to_try:
+            req_payload = copy.deepcopy(gemini_payload)
+            if model_name == "gemini-4-hydrogen-sonar":
+                gc = req_payload.setdefault("generationConfig", {})
+                if "thinkingConfig" not in gc:
+                    gc["thinkingConfig"] = {"thinkingLevel": "MEDIUM"}
             envelope = {
                 "project": "aicode-consumers",
                 "model": model_name,
                 "requestId": str(uuid.uuid4()),
-                "request": gemini_payload
+                "request": req_payload
             }
             data_bytes = json.dumps(envelope).encode("utf-8")
             req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
@@ -839,7 +860,9 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                 if he.code == 400:
                     raise last_error
                 if he.code in (401, 403):
-                    logger.warning(f"Account {current_account.get('email') if current_account else 'default'} auth/verification error (HTTP {he.code}). Switching account...")
+                    logger.warning(f"Account {current_account.get('email') if current_account else 'default'} auth/verification error (HTTP {he.code}). Marking disabled and switching account...")
+                    if current_account and account_mgr:
+                        account_mgr.mark_account_disabled(current_account["id"], reason=f"HTTP {he.code}")
                     break
                 if he.code == 429 or "RESOURCE_EXHAUSTED" in err_body or "quota" in err_body.lower():
                     logger.warning(f"Account {current_account.get('email') if current_account else 'default'} hit quota limit (HTTP 429). Auto-failing over...")
@@ -869,6 +892,7 @@ def list_models():
         "object": "list",
         "data": [
             {"id": "gemini-4-hydrogen-sonar", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-4-hydrogen-medium", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3.8-flash-tiered", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3-flash", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3.5-flash-lite", "object": "model", "owned_by": "antigravity", "permission": []},
@@ -1190,6 +1214,8 @@ async def openai_chat_completions(request: Request):
     if candidates:
         parts = candidates[0].get("content", {}).get("parts", [])
         for p in parts:
+            if p.get("thought"):
+                continue
             tsig = p.get("thoughtSignature")
             if "text" in p and p["text"]:
                 reply_text += p["text"]

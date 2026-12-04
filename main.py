@@ -208,9 +208,9 @@ def ensure_antigravity_auth():
 
 ensure_antigravity_auth()
 
-@app.get("/ping")
+@app.api_route("/ping", methods=["GET", "HEAD"])
 def ping():
-    """Keep-alive endpoint for GitHub Actions robot (24/7 uptime without sleep)."""
+    """Keep-alive endpoint for UptimeRobot / monitoring (24/7 uptime without sleep)."""
     return {"status": "alive", "executor": "agent-master", "uptime": "24/7"}
 
 @app.get("/api/status")

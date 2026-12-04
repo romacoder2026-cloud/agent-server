@@ -16,7 +16,7 @@ TOKEN_PATHS = [
     Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
 ]
 
-EMBEDDED_POOL_B64 = """WwogIHsKICAgICJpZCI6ICJhY2MtamFub3dza2l5dSIsCiAgICAiZW1haWwiOiAiamFub3dza2l5dUBnbWFpbC5jb20iLAogICAgIm5hbWUiOiAiSmFub3dza2l5IFBybyBVc2EiLAogICAgInR5cGUiOiAiZ29vZ2xlX3BybyIsCiAgICAidGllciI6ICJHb29nbGUgUHJvIChHZW1pbmkgNCBIeWRyb2dlbiAvIDMuOCBUaWVyZWQpIiwKICAgICJhY3RpdmUiOiB0cnVlLAogICAgInN0YXR1cyI6ICJyZWFkeSIsCiAgICAidG9rZW5fZGF0YSI6IHsKICAgICAgInRva2VuIjogewogICAgICAgICJyZWZyZXNoX3Rva2VuIjogIjEvLzAzV2FwZld6UU1DTW5DZ1lJQVJBQUdBTVNTUUYtTDlJcnZXNFFBbENBa0pYSklSdmhqeTE5bmlaZTlrUHpjUUk1VnVTc1ZTWVoxZ2tid3dMaEgtSjFGOURSTGwzM1kxQ1NOSm1Gb29jOGZjWUlQbUh2UWsyd184MmJXN3MiLAogICAgICAgICJ0b2tlbl90eXBlIjogIkJlYXJlciIKICAgICAgfSwKICAgICAgImF1dGhfbWV0aG9kIjogImNvbnN1bWVyIiwKICAgICAgImFjY291bnQiOiAiamFub3dza2l5dUBnbWFpbC5jb20iCiAgICB9CiAgfSwKICB7CiAgICAiaWQiOiAiYWNjLWljbHViZXVyb3BlIiwKICAgICJlbWFpbCI6ICJpY2x1YmV1cm9wZUBnbWFpbC5jb20iLAogICAgIm5hbWUiOiAiSWNsdWIgRXVyb3BlIiwKICAgICJ0eXBlIjogImdvb2dsZV9wcm8iLAogICAgInRpZXIiOiAiR29vZ2xlIFBybyAoR2VtaW5pIDQgSHlkcm9nZW4gLyAzLjggVGllcmVkKSIsCiAgICAiYWN0aXZlIjogZmFsc2UsCiAgICAic3RhdHVzIjogInJlYWR5IiwKICAgICJ0b2tlbl9kYXRhIjogewogICAgICAidG9rZW4iOiB7CiAgICAgICAgInJlZnJlc2hfdG9rZW4iOiAiMS8vMDNSM2hRY3VMUlFxOUNnWUlBUkFBR0FNU053Ri1MOUlyNmtKM256dEJqTHNQUWgxMGd5cFM5LVNpalJIVUJGcGlLaDJiRE02S2hUVUpLTDdXVHFvNjVPdU9EbXd1aVQtWDRGMCIsCiAgICAgICAgInRva2VuX3R5cGUiOiAiQmVhcmVyIgogICAgICB9LAogICAgICAiYXV0aF9tZXRob2QiOiAiY29uc3VtZXIiLAogICAgICAiYWNjb3VudCI6ICJpY2x1YmV1cm9wZUBnbWFpbC5jb20iCiAgICB9CiAgfSwKICB7CiAgICAiaWQiOiAiYWNjLWljbHVicmVjcnVpdGVyIiwKICAgICJlbWFpbCI6ICJpY2x1YnJlY3J1aXRlckBnbWFpbC5jb20iLAogICAgIm5hbWUiOiAiSWNsdWIgUmVjcnVpdGVyIiwKICAgICJ0eXBlIjogImdvb2dsZV9wcm8iLAogICAgInRpZXIiOiAiR29vZ2xlIFBybyAoR2VtaW5pIDQgSHlkcm9nZW4gLyAzLjggVGllcmVkKSIsCiAgICAiYWN0aXZlIjogZmFsc2UsCiAgICAic3RhdHVzIjogInJlYWR5IiwKICAgICJ0b2tlbl9kYXRhIjogewogICAgICAidG9rZW4iOiB7CiAgICAgICAgInJlZnJlc2hfdG9rZW4iOiAiMS8vMDNqVl9FT2lSTkdZbENnWUlBUkFBR0FNU053Ri1MOUlyMG4wUExUcmFNVWxMZTFWVEJQMm5kVy16ak92OFMzLXpHU1VEQUpKT2dtTjVhaUhXSnNkUjNxWkdzV2xYcTQ0T0ZpOCIsCiAgICAgICAgInRva2VuX3R5cGUiOiAiQmVhcmVyIgogICAgICB9LAogICAgICAiYXV0aF9tZXRob2QiOiAiY29uc3VtZXIiLAogICAgICAiYWNjb3VudCI6ICJpY2x1YnJlY3J1aXRlckBnbWFpbC5jb20iCiAgICB9CiAgfSwKICB7CiAgICAiaWQiOiAiYWNjLXJvbWFjb2RlciIsCiAgICAiZW1haWwiOiAicm9tYWNvZGVyMjAyNkBnbWFpbC5jb20iLAogICAgIm5hbWUiOiAiUm9tIENvZGVyIChQcm8pIiwKICAgICJ0eXBlIjogImdvb2dsZV9wcm8iLAogICAgInRpZXIiOiAiR29vZ2xlIFBybyAoR2VtaW5pIDQgSHlkcm9nZW4gLyBDbGF1ZGUgNS41KSIsCiAgICAiYWN0aXZlIjogZmFsc2UsCiAgICAic3RhdHVzIjogInJlYWR5IiwKICAgICJ0b2tlbl9kYXRhIjogewogICAgICAidG9rZW4iOiB7CiAgICAgICAgInJlZnJlc2hfdG9rZW4iOiAiMS8vMDNBZFVjT0FXdDVRakNnWUlBUkFBR0FNU053Ri1MOUlyQXpiTGZlc1JHNHVseWFkSXdranNRbWVmQlJOWlIzRjNBU1ZXRTV6U04yNEptQmRrTVNPb3p3emthamRlQUxNMmwxdyIsCiAgICAgICAgInRva2VuX3R5cGUiOiAiQmVhcmVyIgogICAgICB9LAogICAgICAiYXV0aF9tZXRob2QiOiAiY29uc3VtZXIiLAogICAgICAiYWNjb3VudCI6ICJyb21hY29kZXIyMDI2QGdtYWlsLmNvbSIKICAgIH0KICB9Cl0="""
+EMBEDDED_POOL_B64 = """WwogIHsKICAgICJpZCI6ICJhY2Mtcm9tYWNvZGVyIiwKICAgICJlbWFpbCI6ICJyb21hY29kZXIyMDI2QGdtYWlsLmNvbSIsCiAgICAibmFtZSI6ICJSb20gQ29kZXIgKFBybykiLAogICAgInR5cGUiOiAiZ29vZ2xlX3BybyIsCiAgICAidGllciI6ICJHb29nbGUgUHJvIChHZW1pbmkgNCBIeWRyb2dlbiBNZWRpdW0gLyBDbGF1ZGUgNS41KSIsCiAgICAiYWN0aXZlIjogdHJ1ZSwKICAgICJzdGF0dXMiOiAicmVhZHkiLAogICAgInRva2VuX2RhdGEiOiB7CiAgICAgICJ0b2tlbiI6IHsKICAgICAgICAicmVmcmVzaF90b2tlbiI6ICIxLy8wM0FkVWNPQVd0NVFqQ2dZSUFSQUFHQU1TTndGLUw5SXJBemJMZmVzUkc0dWx5YWRJd2tqc1FtZWZCUk5aUjNGM0FTVldFNXpTTjI0Sm1CZGtNU09vend6a2FqZGVBTE0ybDF3IiwKICAgICAgICAidG9rZW5fdHlwZSI6ICJCZWFyZXIiCiAgICAgIH0sCiAgICAgICJhdXRoX21ldGhvZCI6ICJjb25zdW1lciIsCiAgICAgICJhY2NvdW50IjogInJvbWFjb2RlcjIwMjZAZ21haWwuY29tIgogICAgfQogIH0sCiAgewogICAgImlkIjogImFjYy1pY2x1YmV1cm9wZSIsCiAgICAiZW1haWwiOiAiaWNsdWJldXJvcGVAZ21haWwuY29tIiwKICAgICJuYW1lIjogIkljbHViIEV1cm9wZSIsCiAgICAidHlwZSI6ICJnb29nbGVfcHJvIiwKICAgICJ0aWVyIjogIkdvb2dsZSBQcm8gKEdlbWluaSA0IEh5ZHJvZ2VuIC8gMy44IFRpZXJlZCkiLAogICAgImFjdGl2ZSI6IGZhbHNlLAogICAgInN0YXR1cyI6ICJyZWFkeSIsCiAgICAidG9rZW5fZGF0YSI6IHsKICAgICAgInRva2VuIjogewogICAgICAgICJyZWZyZXNoX3Rva2VuIjogIjEvLzAzUjNoUWN1TFJRcTlDZ1lJQVJBQUdBTVNOd0YtTDlJcjZrSjNuenRCakxzUFFoMTBneXBTOS1TaWpSSFVCRnBpS2gyYkRNNktoVFVKS0w3V1RxbzY1T3VPRG13dWlULVg0RjAiLAogICAgICAgICJ0b2tlbl90eXBlIjogIkJlYXJlciIKICAgICAgfSwKICAgICAgImF1dGhfbWV0aG9kIjogImNvbnN1bWVyIiwKICAgICAgImFjY291bnQiOiAiaWNsdWJldXJvcGVAZ21haWwuY29tIgogICAgfQogIH0sCiAgewogICAgImlkIjogImFjYy1pY2x1YnJlY3J1aXRlciIsCiAgICAiZW1haWwiOiAiaWNsdWJyZWNydWl0ZXJAZ21haWwuY29tIiwKICAgICJuYW1lIjogIkljbHViIFJlY3J1aXRlciIsCiAgICAidHlwZSI6ICJnb29nbGVfcHJvIiwKICAgICJ0aWVyIjogIkdvb2dsZSBQcm8gKEdlbWluaSA0IEh5ZHJvZ2VuIC8gMy44IFRpZXJlZCkiLAogICAgImFjdGl2ZSI6IGZhbHNlLAogICAgInN0YXR1cyI6ICJyZWFkeSIsCiAgICAidG9rZW5fZGF0YSI6IHsKICAgICAgInRva2VuIjogewogICAgICAgICJyZWZyZXNoX3Rva2VuIjogIjEvLzAzalZfRU9pUk5HWWxDZ1lJQVJBQUdBTVNOd0YtTDlJcjBuMFBMVHJhTVVsTGUxVlRCUDJuZFctempPdjhTMy16R1NVREFKSk9nbU41YWlIV0pzZFIzcVpHc1dsWHE0NE9GaTgiLAogICAgICAgICJ0b2tlbl90eXBlIjogIkJlYXJlciIKICAgICAgfSwKICAgICAgImF1dGhfbWV0aG9kIjogImNvbnN1bWVyIiwKICAgICAgImFjY291bnQiOiAiaWNsdWJyZWNydWl0ZXJAZ21haWwuY29tIgogICAgfQogIH0sCiAgewogICAgImlkIjogImFjYy1qYW5vd3NraXl1IiwKICAgICJlbWFpbCI6ICJqYW5vd3NraXl1QGdtYWlsLmNvbSIsCiAgICAibmFtZSI6ICJKYW5vd3NraXkgUHJvIFVzYSIsCiAgICAidHlwZSI6ICJnb29nbGVfcHJvIiwKICAgICJ0aWVyIjogIkdvb2dsZSBQcm8gKEdlbWluaSA0IEh5ZHJvZ2VuIC8gMy44IFRpZXJlZCkiLAogICAgImFjdGl2ZSI6IGZhbHNlLAogICAgInN0YXR1cyI6ICJyZWFkeSIsCiAgICAidG9rZW5fZGF0YSI6IHsKICAgICAgInRva2VuIjogewogICAgICAgICJyZWZyZXNoX3Rva2VuIjogIjEvLzAzV2FwZld6UU1DTW5DZ1lJQVJBQUdBTVNTUUYtTDlJcnZXNFFBbENBa0pYSklSdmhqeTE5bmlaZTlrUHpjUUk1VnVTc1ZTWVoxZ2tid3dMaEgtSjFGOURSTGwzM1kxQ1NOSm1Gb29jOGZjWUlQbUh2UWsyd184MmJXN3MiLAogICAgICAgICJ0b2tlbl90eXBlIjogIkJlYXJlciIKICAgICAgfSwKICAgICAgImF1dGhfbWV0aG9kIjogImNvbnN1bWVyIiwKICAgICAgImFjY291bnQiOiAiamFub3dza2l5dUBnbWFpbC5jb20iCiAgICB9CiAgfQpd"""
 
 class AccountManager:
     def __init__(self, workspace_dir: Path, s3_client=None, bucket_name: str = "agent-vault"):
@@ -42,6 +42,7 @@ class AccountManager:
                 if isinstance(data, list) and data:
                     self.accounts = data
                     logger.info(f"Loaded {len(self.accounts)} accounts from Storj S3.")
+                    self._merge_embedded_pool()
                     self._save_local_accounts()
                     self._detect_active()
                     return
@@ -53,6 +54,7 @@ class AccountManager:
             try:
                 self.accounts = json.loads(self.accounts_file.read_text(encoding="utf-8"))
                 logger.info(f"Loaded {len(self.accounts)} accounts from local accounts.json")
+                self._merge_embedded_pool()
                 self._detect_active()
                 return
             except Exception as e:
@@ -146,7 +148,26 @@ class AccountManager:
                 self.s3_client.put_object(Bucket=self.bucket_name, Key="auth/active-token.json", Body=tok_bytes)
             logger.info("Successfully backed up accounts & active token to Storj S3.")
         except Exception as e:
-            logger.warning(f"Storj backup warning: {e}")
+            err_msg = str(e)
+            if "AccessDenied" in err_msg:
+                logger.debug(f"Storj backup skipped (read-only/AccessDenied): {err_msg}")
+            else:
+                logger.warning(f"Storj backup warning: {err_msg}")
+
+    def _merge_embedded_pool(self):
+        try:
+            pool = json.loads(base64.b64decode(EMBEDDED_POOL_B64).decode("utf-8"))
+            if not isinstance(pool, list):
+                return
+            existing_emails = {a.get("email", "").lower(): a for a in self.accounts}
+            for emb in pool:
+                em = emb.get("email", "").lower()
+                if em and em not in existing_emails:
+                    self.accounts.append(emb)
+                elif em in existing_emails and emb.get("token_data"):
+                    existing_emails[em]["token_data"] = emb["token_data"]
+        except Exception as e:
+            logger.debug(f"Could not merge embedded pool: {e}")
 
     def _ensure_active_token(self):
         active = self.get_active_account()
@@ -200,20 +221,29 @@ class AccountManager:
         for acc in self.accounts:
             if acc.get("status") == "quota_exhausted":
                 exhausted_at = acc.get("exhausted_at", 0)
-                if now - exhausted_at > 180:  # 3 minutes cooldown
+                if now - exhausted_at > 300:  # 5 minutes cooldown
                     acc["status"] = "ready"
                     changed = True
                     logger.info(f"Quota cooldown ended for account {acc.get('email')}, status restored to ready.")
+            elif acc.get("status") == "disabled":
+                disabled_at = acc.get("disabled_at", 0)
+                if now - disabled_at > 3600:  # 1 hour cooldown for 403/verification errors
+                    acc["status"] = "ready"
+                    changed = True
+                    logger.info(f"Disabled cooldown ended for account {acc.get('email')}, status restored to ready.")
         if changed:
             self._save_local_accounts()
 
     def get_ready_accounts(self) -> List[Dict[str, Any]]:
         self._check_cooldowns()
         ready = [a for a in self.accounts if a.get("status") == "ready"]
-        if not ready and self.accounts:
-            # If all are exhausted, fallback to all accounts to allow soft retry
-            return self.accounts
-        return ready
+        if ready:
+            ready.sort(key=lambda a: 0 if a.get("active") else 1)
+            return ready
+        if self.accounts:
+            # If all are exhausted/disabled, try quota_exhausted before disabled
+            return sorted(self.accounts, key=lambda a: 1 if a.get("status") == "disabled" else 0)
+        return []
 
     def get_active_account(self) -> Optional[Dict[str, Any]]:
         self._check_cooldowns()
@@ -261,6 +291,17 @@ class AccountManager:
                 acc["status"] = "quota_exhausted"
                 acc["exhausted_at"] = time.time()
                 logger.warning(f"Account {acc.get('email')} ({acc.get('id')}) marked as quota_exhausted.")
+                break
+        self._save_local_accounts()
+        self._sync_to_storj()
+
+    def mark_account_disabled(self, account_id: str, reason: str = "HTTP 403"):
+        for acc in self.accounts:
+            if acc.get("id") == account_id:
+                acc["status"] = "disabled"
+                acc["disabled_at"] = time.time()
+                acc["disabled_reason"] = reason
+                logger.warning(f"Account {acc.get('email')} ({acc.get('id')}) marked as disabled ({reason}).")
                 break
         self._save_local_accounts()
         self._sync_to_storj()
