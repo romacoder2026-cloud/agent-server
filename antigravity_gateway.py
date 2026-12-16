@@ -876,12 +876,18 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                             # Transient burst 429: brief pause and try prod host before failing over
                             time.sleep(1.2)
                             continue
-                        cooldown = 300 if is_hard_quota else 10
-                        logger.warning(f"Account {current_account.get('email') if current_account else 'default'} hit {'hard' if is_hard_quota else 'transient'} 429. Cooldown {cooldown}s, failing over...")
-                        quota_exhausted_on_account = True
-                        if current_account and account_mgr:
-                            account_mgr.mark_account_quota_exhausted(current_account["id"], cooldown_seconds=cooldown)
-                        break
+                        has_more_accounts = (acc_idx < max_account_attempts - 1)
+                        if has_more_accounts:
+                            cooldown = 300 if is_hard_quota else 10
+                            logger.warning(f"Account {current_account.get('email') if current_account else 'default'} hit {'hard' if is_hard_quota else 'transient'} 429. Cooldown {cooldown}s, failing over...")
+                            quota_exhausted_on_account = True
+                            if current_account and account_mgr:
+                                account_mgr.mark_account_quota_exhausted(current_account["id"], cooldown_seconds=cooldown)
+                            break
+                        else:
+                            # Last/only account: try next fallback model (3.8-tiered, 3-flash, 3.5-flash-lite) instead of returning 502
+                            logger.warning(f"Last/only account hit 429 on {model_name}; trying next fallback model...")
+                            continue
                     continue
                 except Exception as e:
                     logger.warning(f"Antigravity model {model_name} error: {e}")
