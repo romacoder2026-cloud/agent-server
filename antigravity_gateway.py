@@ -757,6 +757,72 @@ def execute_via_antigravity_engine(req_data: dict, requested_model: str) -> Opti
     return None
 
 
+class GatewayUpstreamError(RuntimeError):
+    def __init__(self, message: str, code: int = 502, retry_after: Optional[int] = None):
+        super().__init__(message)
+        self.code = code
+        self.retry_after = retry_after
+
+
+def _compact_stale_tool_outputs(
+    gemini_payload: dict,
+    keep_recent_turns: int = 6,
+    max_tool_chars: int = 1200,
+) -> tuple[dict, bool]:
+    """Trim only oversized functionResponse payloads in older turns so TPM drops without losing user/assistant memory."""
+    contents = gemini_payload.get("contents")
+    if not isinstance(contents, list) or len(contents) <= keep_recent_turns:
+        return gemini_payload, False
+
+    new_payload = copy.deepcopy(gemini_payload)
+    new_contents = new_payload.get("contents", [])
+    cutoff = len(new_contents) - keep_recent_turns
+    did_compact = False
+
+    for idx in range(cutoff):
+        turn = new_contents[idx]
+        if not isinstance(turn, dict):
+            continue
+        parts = turn.get("parts")
+        if not isinstance(parts, list):
+            continue
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            fr = part.get("functionResponse")
+            if not isinstance(fr, dict):
+                continue
+            resp_obj = fr.get("response")
+            try:
+                serialized = json.dumps(resp_obj, ensure_ascii=False)
+            except Exception:
+                serialized = str(resp_obj)
+            if len(serialized) > max_tool_chars:
+                head_len = max_tool_chars // 2
+                tail_len = max_tool_chars // 4
+                fr["response"] = {
+                    "result": (
+                        f"[trimmed old tool output ({len(serialized)} chars)]\n"
+                        f"{serialized[:head_len]}\n...\n{serialized[-tail_len:]}"
+                    )
+                }
+                did_compact = True
+
+    return new_payload, did_compact
+
+
+def _parse_retry_after(headers: Any, default_seconds: int = 15) -> int:
+    try:
+        raw = headers.get("Retry-After") if headers else None
+        if raw is not None:
+            val = int(str(raw).strip())
+            if val > 0:
+                return min(val, 120)
+    except Exception:
+        pass
+    return default_seconds
+
+
 def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = None):
     last_error = None
     account_mgr = get_account_manager()
@@ -767,6 +833,8 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
         pool = account_mgr.accounts
 
     max_account_attempts = max(1, len(pool))
+    working_payload = gemini_payload
+    compacted_once = False
 
     for acc_idx in range(max_account_attempts):
         current_account = pool[acc_idx] if pool else None
@@ -787,8 +855,10 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
         default_chain = [
             "gemini-4-hydrogen-sonar",
             "gemini-3.8-flash-tiered",
+            "claude-sonnet-5-5-medium",
+            "gpt-oss-120b-medium",
             "gemini-3-flash",
-            "gemini-3.5-flash-lite"
+            "gemini-3.5-flash-lite",
         ]
         exact_upstream_models = {
             "gemini-4-hydrogen-sonar",
@@ -810,17 +880,17 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
         if requested_model:
             rm = requested_model.strip().lower()
             if rm in ("gemini-4-hydrogen-medium", "hydrogen-medium", "gemini-4-hydrogen"):
-                models_to_try = ["gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gemini-3-flash", "gemini-3.5-flash-lite"]
+                models_to_try = list(default_chain)
             elif rm in exact_upstream_models:
                 models_to_try = [rm] + [m for m in default_chain if m != rm]
             elif any(k in rm for k in ("hydrogen", "gemini-4", "pro", "opus", "gpt-4o")):
-                models_to_try = ["gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gemini-3-flash", "gemini-3.5-flash-lite"]
+                models_to_try = list(default_chain)
             elif any(k in rm for k in ("sonnet", "claude")):
-                models_to_try = ["claude-sonnet-5-5-medium", "gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gemini-3-flash"]
+                models_to_try = ["claude-sonnet-5-5-medium", "gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gpt-oss-120b-medium", "gemini-3-flash"]
             elif "lite" in rm:
-                models_to_try = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash"]
+                models_to_try = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash", "gpt-oss-120b-medium"]
             elif "3.8" in rm or "flash" in rm:
-                models_to_try = ["gemini-3.8-flash-tiered", "gemini-4-hydrogen-sonar", "gemini-3-flash", "gemini-3.5-flash-lite"]
+                models_to_try = ["gemini-3.8-flash-tiered", "gemini-4-hydrogen-sonar", "claude-sonnet-5-5-medium", "gpt-oss-120b-medium", "gemini-3-flash", "gemini-3.5-flash-lite"]
 
         hosts = [
             "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent",
@@ -833,14 +903,20 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
         }
 
         quota_exhausted_on_account = False
-        for model_name in models_to_try:
-            req_payload = copy.deepcopy(gemini_payload)
+        account_hit_transient_429 = False
+        model_idx = 0
+        while model_idx < len(models_to_try):
+            model_name = models_to_try[model_idx]
+            req_payload = copy.deepcopy(working_payload)
             if model_name == "gemini-4-hydrogen-sonar":
                 gc = req_payload.setdefault("generationConfig", {})
                 if "thinkingConfig" not in gc:
                     gc["thinkingConfig"] = {"thinkingLevel": "MEDIUM"}
 
-            for host_idx, url in enumerate(hosts):
+            hosts_for_model = hosts[:1] if account_hit_transient_429 else hosts
+            retry_same_model_compacted = False
+
+            for host_idx, url in enumerate(hosts_for_model):
                 envelope = {
                     "project": "aicode-consumers",
                     "model": model_name,
@@ -850,7 +926,7 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                 data_bytes = json.dumps(envelope).encode("utf-8")
                 req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
                 try:
-                    with urllib.request.urlopen(req, context=SSL_CTX, timeout=35) as resp:
+                    with urllib.request.urlopen(req, context=SSL_CTX, timeout=90) as resp:
                         resp_json = json.loads(resp.read().decode("utf-8"))
                         actual_resp = resp_json.get("response", resp_json)
                         return actual_resp, model_name
@@ -860,8 +936,13 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                         err_body = he.read().decode("utf-8")
                     except Exception:
                         pass
+                    retry_after = _parse_retry_after(he.headers, default_seconds=15) if he.code == 429 else None
                     logger.warning(f"Antigravity model {model_name} ({url.split('//')[1].split('/')[0]}) HTTP {he.code}: {err_body[:200]}")
-                    last_error = RuntimeError(f"HTTP {he.code} from {model_name}: {err_body[:300]}")
+                    last_error = GatewayUpstreamError(
+                        f"HTTP {he.code} from {model_name}: {err_body[:300]}",
+                        code=he.code,
+                        retry_after=retry_after,
+                    )
                     if he.code == 400:
                         raise last_error
                     if he.code in (401, 403):
@@ -872,10 +953,20 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                         break
                     if he.code == 429 or "RESOURCE_EXHAUSTED" in err_body or "quota" in err_body.lower():
                         is_hard_quota = ("individual quota reached" in err_body.lower()) or ("resets in" in err_body.lower())
-                        if not is_hard_quota and host_idx == 0:
-                            # Transient burst 429: brief pause and try prod host before failing over
-                            time.sleep(1.2)
+                        if not is_hard_quota and not compacted_once:
+                            compacted_payload, did_compact = _compact_stale_tool_outputs(working_payload)
+                            compacted_once = True
+                            if did_compact:
+                                logger.warning(f"Hit transient 429 on {model_name}; compacted stale old tool outputs, sleeping 2.5s and retrying {model_name} once...")
+                                working_payload = compacted_payload
+                                time.sleep(2.5)
+                                retry_same_model_compacted = True
+                                break
+                        if not is_hard_quota and not account_hit_transient_429 and host_idx == 0 and len(hosts_for_model) > 1:
+                            account_hit_transient_429 = True
+                            time.sleep(2.5)
                             continue
+                        account_hit_transient_429 = True
                         has_more_accounts = (acc_idx < max_account_attempts - 1)
                         if has_more_accounts:
                             cooldown = 300 if is_hard_quota else 10
@@ -885,24 +976,24 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                                 account_mgr.mark_account_quota_exhausted(current_account["id"], cooldown_seconds=cooldown)
                             break
                         else:
-                            # Last/only account: try next fallback model (3.8-tiered, 3-flash, 3.5-flash-lite) instead of returning 502
-                            logger.warning(f"Last/only account hit 429 on {model_name}; trying next fallback model...")
+                            logger.warning(f"Last/only account hit 429 on {model_name}; pausing 1.5s before next fallback model...")
+                            time.sleep(1.5)
                             continue
                     continue
                 except Exception as e:
                     logger.warning(f"Antigravity model {model_name} error: {e}")
-                    last_error = e
+                    if not isinstance(last_error, GatewayUpstreamError):
+                        last_error = e
                     continue
+            if retry_same_model_compacted:
+                continue
             if quota_exhausted_on_account:
                 break
-
-        if not quota_exhausted_on_account:
-            # If not quota exhausted, request error might be format/model-related
-            pass
+            model_idx += 1
 
     if last_error:
         raise last_error
-    raise RuntimeError("All Antigravity accounts and models failed")
+    raise GatewayUpstreamError("All Antigravity accounts and models failed", code=502)
 
 
 
@@ -964,13 +1055,23 @@ async def anthropic_messages(request: Request):
             logger.warning(f"Antigravity engine execution notice: {ag_err}")
 
     if not gemini_resp:
+        err_msg = "Unable to complete request with Antigravity Pro credentials"
+        status_code = 502
+        retry_after = None
+        if 'primary_err' in locals() and primary_err:
+            err_msg = str(primary_err)
+            if hasattr(primary_err, 'code') and isinstance(primary_err.code, int):
+                status_code = primary_err.code
+            retry_after = getattr(primary_err, 'retry_after', None)
+        resp_headers = {"Retry-After": str(retry_after or 15)} if status_code == 429 else None
         return JSONResponse(
-            status_code=502,
+            status_code=status_code,
+            headers=resp_headers,
             content={
                 "type": "error",
                 "error": {
-                    "type": "api_error",
-                    "message": "Antigravity Pro gateway error: unable to complete request with Antigravity Pro credentials"
+                    "type": "rate_limit_error" if status_code == 429 else "api_error",
+                    "message": f"Antigravity Pro gateway error: {err_msg}"
                 }
             }
         )
@@ -1212,17 +1313,21 @@ async def openai_chat_completions(request: Request):
     if not gemini_resp:
         err_msg = "Unable to complete request with Antigravity Pro credentials"
         status_code = 502
+        retry_after = None
         if 'primary_err' in locals() and primary_err:
             err_msg = str(primary_err)
             if hasattr(primary_err, 'code') and isinstance(primary_err.code, int):
                 status_code = primary_err.code
-        logger.error(f"Antigravity completions error: {err_msg}")
+            retry_after = getattr(primary_err, 'retry_after', None)
+        logger.error(f"Antigravity completions error (HTTP {status_code}): {err_msg}")
+        resp_headers = {"Retry-After": str(retry_after or 15)} if status_code == 429 else None
         return JSONResponse(
             status_code=status_code,
+            headers=resp_headers,
             content={
                 "error": {
                     "message": f"Antigravity Pro gateway error: {err_msg}",
-                    "type": "api_error",
+                    "type": "rate_limit_error" if status_code == 429 else "api_error",
                     "code": str(status_code)
                 }
             }
