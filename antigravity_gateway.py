@@ -855,10 +855,10 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
         default_chain = [
             "gemini-4-hydrogen-sonar",
             "gemini-3.8-flash-tiered",
-            "claude-sonnet-5-5-medium",
-            "gpt-oss-120b-medium",
             "gemini-3-flash",
             "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-2.5-flash",
         ]
         exact_upstream_models = {
             "gemini-4-hydrogen-sonar",
@@ -868,13 +868,6 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
             "gemini-3.1-flash-lite",
             "gemini-2.5-flash",
             "gemini-2.5-flash-thinking",
-            "claude-opus-5-5-high",
-            "claude-opus-5-5-medium",
-            "claude-opus-5-5-low",
-            "claude-sonnet-5-5-high",
-            "claude-sonnet-5-5-medium",
-            "claude-sonnet-5-5-low",
-            "gpt-oss-120b-medium",
         }
         models_to_try = list(default_chain)
         if requested_model:
@@ -883,14 +876,12 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                 models_to_try = list(default_chain)
             elif rm in exact_upstream_models:
                 models_to_try = [rm] + [m for m in default_chain if m != rm]
-            elif any(k in rm for k in ("hydrogen", "gemini-4", "pro", "opus", "gpt-4o")):
+            elif any(k in rm for k in ("hydrogen", "gemini-4", "pro", "opus", "gpt-4o", "sonnet", "claude")):
                 models_to_try = list(default_chain)
-            elif any(k in rm for k in ("sonnet", "claude")):
-                models_to_try = ["claude-sonnet-5-5-medium", "gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gpt-oss-120b-medium", "gemini-3-flash"]
             elif "lite" in rm:
-                models_to_try = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash", "gpt-oss-120b-medium"]
+                models_to_try = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash", "gemini-2.5-flash"]
             elif "3.8" in rm or "flash" in rm:
-                models_to_try = ["gemini-3.8-flash-tiered", "gemini-4-hydrogen-sonar", "claude-sonnet-5-5-medium", "gpt-oss-120b-medium", "gemini-3-flash", "gemini-3.5-flash-lite"]
+                models_to_try = ["gemini-3.8-flash-tiered", "gemini-4-hydrogen-sonar", "gemini-3-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
 
         hosts = [
             "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent",
@@ -976,8 +967,8 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                                 account_mgr.mark_account_quota_exhausted(current_account["id"], cooldown_seconds=cooldown)
                             break
                         else:
-                            logger.warning(f"Last/only account hit 429 on {model_name}; pausing 1.5s before next fallback model...")
-                            time.sleep(1.5)
+                            logger.warning(f"Last/only account hit 429 on {model_name}; pausing 3.0s before next fallback model...")
+                            time.sleep(3.0)
                             continue
                     continue
                 except Exception as e:
@@ -1038,12 +1029,14 @@ async def anthropic_messages(request: Request):
 
     gemini_resp = None
     used_model = requested_model
+    saved_primary_err = None
 
     # 1. Primary: Direct Antigravity Pro cloud endpoint
     gemini_payload = convert_anthropic_to_gemini(req_data)
     try:
         gemini_resp, used_model = await asyncio.to_thread(call_gemini_backend, gemini_payload, requested_model)
     except Exception as primary_err:
+        saved_primary_err = primary_err
         logger.warning(f"Antigravity Pro cloud call notice: {primary_err}")
         # 2. Secondary fallback: Local engine
         try:
@@ -1058,11 +1051,11 @@ async def anthropic_messages(request: Request):
         err_msg = "Unable to complete request with Antigravity Pro credentials"
         status_code = 502
         retry_after = None
-        if 'primary_err' in locals() and primary_err:
-            err_msg = str(primary_err)
-            if hasattr(primary_err, 'code') and isinstance(primary_err.code, int):
-                status_code = primary_err.code
-            retry_after = getattr(primary_err, 'retry_after', None)
+        if saved_primary_err is not None:
+            err_msg = str(saved_primary_err)
+            if hasattr(saved_primary_err, 'code') and isinstance(saved_primary_err.code, int):
+                status_code = saved_primary_err.code
+            retry_after = getattr(saved_primary_err, 'retry_after', None)
         resp_headers = {"Retry-After": str(retry_after or 15)} if status_code == 429 else None
         return JSONResponse(
             status_code=status_code,
@@ -1294,12 +1287,14 @@ async def openai_chat_completions(request: Request):
 
     gemini_resp = None
     used_model = requested_model
+    saved_primary_err = None
 
     # 1. Primary: Direct Antigravity Pro cloud endpoint
     gemini_payload = convert_openai_to_gemini(req_data)
     try:
         gemini_resp, used_model = await asyncio.to_thread(call_gemini_backend, gemini_payload, requested_model)
     except Exception as primary_err:
+        saved_primary_err = primary_err
         logger.warning(f"Antigravity Pro cloud call notice: {primary_err}")
         # 2. Secondary fallback: Local engine
         try:
@@ -1314,11 +1309,11 @@ async def openai_chat_completions(request: Request):
         err_msg = "Unable to complete request with Antigravity Pro credentials"
         status_code = 502
         retry_after = None
-        if 'primary_err' in locals() and primary_err:
-            err_msg = str(primary_err)
-            if hasattr(primary_err, 'code') and isinstance(primary_err.code, int):
-                status_code = primary_err.code
-            retry_after = getattr(primary_err, 'retry_after', None)
+        if saved_primary_err is not None:
+            err_msg = str(saved_primary_err)
+            if hasattr(saved_primary_err, 'code') and isinstance(saved_primary_err.code, int):
+                status_code = saved_primary_err.code
+            retry_after = getattr(saved_primary_err, 'retry_after', None)
         logger.error(f"Antigravity completions error (HTTP {status_code}): {err_msg}")
         resp_headers = {"Retry-After": str(retry_after or 15)} if status_code == 429 else None
         return JSONResponse(
