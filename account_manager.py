@@ -220,9 +220,14 @@ class AccountManager:
         changed = False
         for acc in self.accounts:
             if acc.get("status") == "quota_exhausted":
-                exhausted_at = acc.get("exhausted_at", 0)
-                if now - exhausted_at > 300:  # 5 minutes cooldown
+                cooldown_until = acc.get("cooldown_until")
+                if cooldown_until is not None:
+                    ready_now = now >= cooldown_until
+                else:
+                    ready_now = (now - acc.get("exhausted_at", 0)) > 300
+                if ready_now:
                     acc["status"] = "ready"
+                    acc.pop("cooldown_until", None)
                     changed = True
                     logger.info(f"Quota cooldown ended for account {acc.get('email')}, status restored to ready.")
             elif acc.get("status") == "disabled":
@@ -285,12 +290,13 @@ class AccountManager:
             }
         }
 
-    def mark_account_quota_exhausted(self, account_id: str):
+    def mark_account_quota_exhausted(self, account_id: str, cooldown_seconds: int = 300):
         for acc in self.accounts:
             if acc.get("id") == account_id:
                 acc["status"] = "quota_exhausted"
                 acc["exhausted_at"] = time.time()
-                logger.warning(f"Account {acc.get('email')} ({acc.get('id')}) marked as quota_exhausted.")
+                acc["cooldown_until"] = acc["exhausted_at"] + cooldown_seconds
+                logger.warning(f"Account {acc.get('email')} ({acc.get('id')}) marked as quota_exhausted for {cooldown_seconds}s.")
                 break
         self._save_local_accounts()
         self._sync_to_storj()

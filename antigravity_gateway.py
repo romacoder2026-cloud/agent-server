@@ -822,7 +822,10 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
             elif "3.8" in rm or "flash" in rm:
                 models_to_try = ["gemini-3.8-flash-tiered", "gemini-4-hydrogen-sonar", "gemini-3-flash", "gemini-3.5-flash-lite"]
 
-        url = "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent"
+        hosts = [
+            "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent",
+            "https://cloudcode-pa.googleapis.com/v1internal:generateContent",
+        ]
         headers = {
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
@@ -836,45 +839,56 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                 gc = req_payload.setdefault("generationConfig", {})
                 if "thinkingConfig" not in gc:
                     gc["thinkingConfig"] = {"thinkingLevel": "MEDIUM"}
-            envelope = {
-                "project": "aicode-consumers",
-                "model": model_name,
-                "requestId": str(uuid.uuid4()),
-                "request": req_payload
-            }
-            data_bytes = json.dumps(envelope).encode("utf-8")
-            req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
-            try:
-                with urllib.request.urlopen(req, context=SSL_CTX, timeout=35) as resp:
-                    resp_json = json.loads(resp.read().decode("utf-8"))
-                    actual_resp = resp_json.get("response", resp_json)
-                    return actual_resp, model_name
-            except urllib.error.HTTPError as he:
-                err_body = ""
+
+            for host_idx, url in enumerate(hosts):
+                envelope = {
+                    "project": "aicode-consumers",
+                    "model": model_name,
+                    "requestId": str(uuid.uuid4()),
+                    "request": req_payload
+                }
+                data_bytes = json.dumps(envelope).encode("utf-8")
+                req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
                 try:
-                    err_body = he.read().decode("utf-8")
-                except Exception:
-                    pass
-                logger.warning(f"Antigravity model {model_name} HTTP {he.code}: {err_body[:200]}")
-                last_error = RuntimeError(f"HTTP {he.code} from {model_name}: {err_body[:300]}")
-                if he.code == 400:
-                    raise last_error
-                if he.code in (401, 403):
-                    logger.warning(f"Account {current_account.get('email') if current_account else 'default'} auth/verification error (HTTP {he.code}). Marking disabled and switching account...")
-                    if current_account and account_mgr:
-                        account_mgr.mark_account_disabled(current_account["id"], reason=f"HTTP {he.code}")
-                    break
-                if he.code == 429 or "RESOURCE_EXHAUSTED" in err_body or "quota" in err_body.lower():
-                    logger.warning(f"Account {current_account.get('email') if current_account else 'default'} hit quota limit (HTTP 429). Auto-failing over...")
-                    quota_exhausted_on_account = True
-                    if current_account and account_mgr:
-                        account_mgr.mark_account_quota_exhausted(current_account["id"])
-                    break  # Break model loop and switch to next account in pool!
-                continue
-            except Exception as e:
-                logger.warning(f"Antigravity model {model_name} error: {e}")
-                last_error = e
-                continue
+                    with urllib.request.urlopen(req, context=SSL_CTX, timeout=35) as resp:
+                        resp_json = json.loads(resp.read().decode("utf-8"))
+                        actual_resp = resp_json.get("response", resp_json)
+                        return actual_resp, model_name
+                except urllib.error.HTTPError as he:
+                    err_body = ""
+                    try:
+                        err_body = he.read().decode("utf-8")
+                    except Exception:
+                        pass
+                    logger.warning(f"Antigravity model {model_name} ({url.split('//')[1].split('/')[0]}) HTTP {he.code}: {err_body[:200]}")
+                    last_error = RuntimeError(f"HTTP {he.code} from {model_name}: {err_body[:300]}")
+                    if he.code == 400:
+                        raise last_error
+                    if he.code in (401, 403):
+                        logger.warning(f"Account {current_account.get('email') if current_account else 'default'} auth/verification error (HTTP {he.code}). Marking disabled and switching account...")
+                        if current_account and account_mgr:
+                            account_mgr.mark_account_disabled(current_account["id"], reason=f"HTTP {he.code}")
+                        quota_exhausted_on_account = True
+                        break
+                    if he.code == 429 or "RESOURCE_EXHAUSTED" in err_body or "quota" in err_body.lower():
+                        is_hard_quota = ("individual quota reached" in err_body.lower()) or ("resets in" in err_body.lower())
+                        if not is_hard_quota and host_idx == 0:
+                            # Transient burst 429: brief pause and try prod host before failing over
+                            time.sleep(1.2)
+                            continue
+                        cooldown = 300 if is_hard_quota else 10
+                        logger.warning(f"Account {current_account.get('email') if current_account else 'default'} hit {'hard' if is_hard_quota else 'transient'} 429. Cooldown {cooldown}s, failing over...")
+                        quota_exhausted_on_account = True
+                        if current_account and account_mgr:
+                            account_mgr.mark_account_quota_exhausted(current_account["id"], cooldown_seconds=cooldown)
+                        break
+                    continue
+                except Exception as e:
+                    logger.warning(f"Antigravity model {model_name} error: {e}")
+                    last_error = e
+                    continue
+            if quota_exhausted_on_account:
+                break
 
         if not quota_exhausted_on_account:
             # If not quota exhausted, request error might be format/model-related
