@@ -227,6 +227,15 @@ def verify_auth(request: Request, authorization: Optional[str] = Header(None), x
     return True
 
 
+def _sanitize_system_tags(text: str) -> str:
+    if not text:
+        return text
+    # Google cloudcode-pa rejects literal `<user_profile ...>` XML tags with HTTP 429 RESOURCE_EXHAUSTED
+    text = re.sub(r"<\s*user_profile(?:\s+[^>]*)?>", "[User Profile]", text, flags=re.IGNORECASE)
+    text = re.sub(r"<\s*/\s*user_profile\s*>", "[/User Profile]", text, flags=re.IGNORECASE)
+    return text
+
+
 def convert_anthropic_to_gemini(req_data: dict) -> dict:
     messages = req_data.get("messages", [])
     system = req_data.get("system")
@@ -295,7 +304,7 @@ def convert_anthropic_to_gemini(req_data: dict) -> dict:
         elif isinstance(system, str):
             sys_text = system
         if sys_text:
-            payload["systemInstruction"] = {"parts": [{"text": sys_text}]}
+            payload["systemInstruction"] = {"parts": [{"text": _sanitize_system_tags(sys_text)}]}
 
     if tools:
         declarations = []
@@ -359,13 +368,13 @@ def convert_openai_to_gemini(req_data: dict) -> dict:
         if role == "user":
             parts = []
             if isinstance(content, str) and content.strip():
-                parts.append({"text": content})
+                parts.append({"text": _sanitize_system_tags(content)})
             elif isinstance(content, list):
                 for part in content:
                     if isinstance(part, dict):
                         p_type = part.get("type")
                         if p_type == "text" and part.get("text"):
-                            parts.append({"text": part["text"]})
+                            parts.append({"text": _sanitize_system_tags(part["text"])})
                         elif p_type == "image_url":
                             img_info = part.get("image_url", {})
                             img_url = img_info.get("url", "")
@@ -465,7 +474,7 @@ def convert_openai_to_gemini(req_data: dict) -> dict:
 
     payload = {"contents": sanitized_contents}
     if system_text.strip():
-        payload["systemInstruction"] = {"parts": [{"text": system_text.strip()}]}
+        payload["systemInstruction"] = {"parts": [{"text": _sanitize_system_tags(system_text.strip())}]}
 
     gen_cfg = {}
     if req_data.get("temperature") is not None:
