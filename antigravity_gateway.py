@@ -869,6 +869,10 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
             "gemini-3.1-flash-lite",
             "gemini-2.5-flash",
         ]
+        image_chain = [
+            "gemini-nano-banana-3",
+            "gemini-3.1-flash-image",
+        ]
         exact_upstream_models = {
             "gemini-4-hydrogen-sonar",
             "gemini-3.8-flash-tiered",
@@ -877,14 +881,22 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
             "gemini-3.1-flash-lite",
             "gemini-2.5-flash",
             "gemini-2.5-flash-thinking",
+            "gemini-nano-banana-3",
+            "gemini-3.1-flash-image",
         }
         models_to_try = list(default_chain)
         if requested_model:
             rm = requested_model.strip().lower()
-            if rm in ("gemini-4-hydrogen-medium", "hydrogen-medium", "gemini-4-hydrogen"):
+            if rm in ("gemini-nano-banana-3", "nano-banana-3", "nano-banana"):
+                models_to_try = ["gemini-nano-banana-3", "gemini-3.1-flash-image"]
+            elif rm in ("gemini-3.1-flash-image", "flash-image"):
+                models_to_try = ["gemini-3.1-flash-image", "gemini-nano-banana-3"]
+            elif rm in ("gemini-4-hydrogen-medium", "hydrogen-medium", "gemini-4-hydrogen"):
                 models_to_try = list(default_chain)
             elif rm in exact_upstream_models:
                 models_to_try = [rm] + [m for m in default_chain if m != rm]
+            elif any(k in rm for k in ("image", "banana", "dall-e")):
+                models_to_try = list(image_chain)
             elif any(k in rm for k in ("hydrogen", "gemini-4", "pro", "opus", "gpt-4o", "sonnet", "claude")):
                 models_to_try = list(default_chain)
             elif "lite" in rm:
@@ -912,6 +924,10 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
                 gc = req_payload.setdefault("generationConfig", {})
                 if "thinkingConfig" not in gc:
                     gc["thinkingConfig"] = {"thinkingLevel": "MEDIUM"}
+            elif model_name in ("gemini-nano-banana-3", "gemini-3.1-flash-image"):
+                gc = req_payload.setdefault("generationConfig", {})
+                gc.setdefault("responseModalities", ["IMAGE", "TEXT"])
+                gc.pop("thinkingConfig", None)
 
             hosts_for_model = hosts[:1] if account_hit_transient_429 else hosts
             retry_same_model_compacted = False
@@ -1004,6 +1020,8 @@ def list_models():
         "data": [
             {"id": "gemini-4-hydrogen-sonar", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-4-hydrogen-medium", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-nano-banana-3", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-3.1-flash-image", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3.8-flash-tiered", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3-flash", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3.5-flash-lite", "object": "model", "owned_by": "antigravity", "permission": []},
@@ -1339,6 +1357,7 @@ async def openai_chat_completions(request: Request):
 
     reply_text = ""
     tool_calls = []
+    inline_images = []
     candidates = gemini_resp.get("candidates", [])
     if candidates:
         parts = candidates[0].get("content", {}).get("parts", [])
@@ -1348,6 +1367,12 @@ async def openai_chat_completions(request: Request):
             tsig = p.get("thoughtSignature")
             if "text" in p and p["text"]:
                 reply_text += p["text"]
+            elif "inlineData" in p and isinstance(p["inlineData"], dict):
+                ind = p["inlineData"]
+                b64 = ind.get("data", "")
+                mime = ind.get("mimeType") or "image/png"
+                if b64:
+                    inline_images.append((mime, b64))
             elif "functionCall" in p:
                 fc = p["functionCall"]
                 fn_name = fc.get("name", "")
@@ -1372,6 +1397,10 @@ async def openai_chat_completions(request: Request):
                     THOUGHT_SIG_CACHE[call_id] = tsig
                     THOUGHT_SIG_CACHE[fn_name] = tsig
 
+    if inline_images:
+        img_md = "\n\n".join(f"![generated_image](data:{mime};base64,{b64})" for mime, b64 in inline_images)
+        reply_text = f"{reply_text}\n\n{img_md}".strip() if reply_text else img_md
+
     if not reply_text and not tool_calls:
         reply_text = "OK"
 
@@ -1391,23 +1420,40 @@ async def openai_chat_completions(request: Request):
             yield f"data: {json.dumps(chunk_header, ensure_ascii=False)}\n\n"
 
             if reply_text:
-                words = re.split(r'(\s+)', reply_text)
-                for w in words:
-                    if not w:
-                        continue
-                    chunk_content = {
-                        "id": chat_id,
-                        "object": "chat.completion.chunk",
-                        "created": created_ts,
-                        "model": requested_model,
-                        "choices": [{
-                            "index": 0,
-                            "delta": {"content": w},
-                            "finish_reason": None
-                        }]
-                    }
-                    yield f"data: {json.dumps(chunk_content, ensure_ascii=False)}\n\n"
-                    await asyncio.sleep(0.005)
+                if inline_images:
+                    chunk_size = 16384
+                    for idx_c in range(0, len(reply_text), chunk_size):
+                        chunk_content = {
+                            "id": chat_id,
+                            "object": "chat.completion.chunk",
+                            "created": created_ts,
+                            "model": requested_model,
+                            "choices": [{
+                                "index": 0,
+                                "delta": {"content": reply_text[idx_c:idx_c + chunk_size]},
+                                "finish_reason": None
+                            }]
+                        }
+                        yield f"data: {json.dumps(chunk_content, ensure_ascii=False)}\n\n"
+                        await asyncio.sleep(0.005)
+                else:
+                    words = re.split(r'(\s+)', reply_text)
+                    for w in words:
+                        if not w:
+                            continue
+                        chunk_content = {
+                            "id": chat_id,
+                            "object": "chat.completion.chunk",
+                            "created": created_ts,
+                            "model": requested_model,
+                            "choices": [{
+                                "index": 0,
+                                "delta": {"content": w},
+                                "finish_reason": None
+                            }]
+                        }
+                        yield f"data: {json.dumps(chunk_content, ensure_ascii=False)}\n\n"
+                        await asyncio.sleep(0.005)
 
             if tool_calls:
                 for idx, tc in enumerate(tool_calls):
@@ -1498,4 +1544,116 @@ async def openai_chat_completions(request: Request):
             "completion_tokens": 25,
             "total_tokens": 75
         }
+    }
+
+
+def _size_to_aspect_ratio(size: Optional[str]) -> Optional[str]:
+    if not size or not isinstance(size, str):
+        return None
+    s = size.strip().lower()
+    if s in ("1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"):
+        return s
+    size_map = {
+        "1024x1024": "1:1",
+        "512x512": "1:1",
+        "256x256": "1:1",
+        "1792x1024": "16:9",
+        "1536x1024": "3:2",
+        "1024x1792": "9:16",
+        "1024x1536": "2:3",
+    }
+    if s in size_map:
+        return size_map[s]
+    if "x" in s:
+        try:
+            w, h = [int(x) for x in s.split("x", 1)]
+            if w > 0 and h > 0:
+                if abs(w - h) < 20:
+                    return "1:1"
+                return "16:9" if w > h else "9:16"
+        except Exception:
+            pass
+    return None
+
+
+@router.post("/images/generations", dependencies=[Depends(verify_auth)])
+async def openai_images_generations(request: Request):
+    req_data = await request.json()
+    prompt = (req_data.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail={"error": {"message": "prompt is required", "type": "invalid_request_error"}})
+
+    requested_model = req_data.get("model") or "gemini-nano-banana-3"
+    response_format = (req_data.get("response_format") or "b64_json").lower()
+    aspect_ratio = req_data.get("aspect_ratio") or _size_to_aspect_ratio(req_data.get("size"))
+
+    gen_cfg: Dict[str, Any] = {"responseModalities": ["IMAGE", "TEXT"]}
+    if aspect_ratio:
+        gen_cfg["imageConfig"] = {"aspectRatio": aspect_ratio}
+
+    gemini_payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": gen_cfg,
+    }
+
+    try:
+        gemini_resp, used_model = await asyncio.to_thread(call_gemini_backend, gemini_payload, requested_model)
+    except Exception as err:
+        status_code = getattr(err, "code", 502)
+        if not isinstance(status_code, int):
+            status_code = 502
+        retry_after = getattr(err, "retry_after", None)
+        resp_headers = {"Retry-After": str(retry_after or 15)} if status_code == 429 else None
+        return JSONResponse(
+            status_code=status_code,
+            headers=resp_headers,
+            content={
+                "error": {
+                    "message": f"Image generation gateway error: {err}",
+                    "type": "rate_limit_error" if status_code == 429 else "api_error",
+                    "code": str(status_code),
+                }
+            },
+        )
+
+    images_out = []
+    revised_parts = []
+    candidates = gemini_resp.get("candidates", [])
+    if candidates:
+        parts = candidates[0].get("content", {}).get("parts", [])
+        for p in parts:
+            if p.get("thought"):
+                continue
+            if "text" in p and p["text"]:
+                revised_parts.append(p["text"])
+            elif "inlineData" in p and isinstance(p["inlineData"], dict):
+                ind = p["inlineData"]
+                b64 = ind.get("data", "")
+                mime = ind.get("mimeType") or "image/png"
+                if b64:
+                    item: Dict[str, Any] = {}
+                    if response_format == "url":
+                        item["url"] = f"data:{mime};base64,{b64}"
+                    else:
+                        item["b64_json"] = b64
+                    if revised_parts:
+                        item["revised_prompt"] = "\n".join(revised_parts)
+                    images_out.append(item)
+
+    if not images_out:
+        return JSONResponse(
+            status_code=502,
+            content={
+                "error": {
+                    "message": f"Model {used_model} returned no image data",
+                    "type": "api_error",
+                    "code": "502",
+                }
+            },
+        )
+
+    return {
+        "created": int(time.time()),
+        "model": used_model,
+        "data": images_out,
     }
