@@ -2434,7 +2434,7 @@ async def cloud_browser_websocket(websocket: WebSocket):
         active_cloud_browser["playwright"] = None
 
 # Standalone UI endpoint if accessed directly
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def root():
     return FileResponse("static/index.html")
 

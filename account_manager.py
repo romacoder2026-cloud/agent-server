@@ -5,6 +5,7 @@ import logging
 import base64
 import urllib.request
 import urllib.parse
+import urllib.error
 from pathlib import Path
 from typing import List, Dict, Optional, Any, Tuple
 from datetime import datetime
@@ -347,7 +348,7 @@ class AccountManager:
             logger.warning(f"No refresh_token found for account {account.get('email')}")
             return None
 
-        # 3. Request fresh access token from Google
+        # 3. Request fresh access token from Google (with retry on transient network/5xx errors)
         data = urllib.parse.urlencode({
             "client_id": client_id,
             "client_secret": client_secret,
@@ -355,18 +356,37 @@ class AccountManager:
             "grant_type": "refresh_token"
         }).encode("utf-8")
 
-        req = urllib.request.Request("https://oauth2.googleapis.com/token", data=data, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=15) as r:
-                res = json.loads(r.read().decode("utf-8"))
-                new_token = res.get("access_token")
-                expires_in = res.get("expires_in", 3600)
-                account["cached_access_token"] = new_token
-                account["token_expires_at"] = now + expires_in
-                return new_token
-        except Exception as e:
-            logger.error(f"Error refreshing access token for {account.get('email')}: {e}")
-            return None
+        last_err = None
+        for attempt in range(3):
+            req = urllib.request.Request("https://oauth2.googleapis.com/token", data=data, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    res = json.loads(r.read().decode("utf-8"))
+                    new_token = res.get("access_token")
+                    expires_in = res.get("expires_in", 3600)
+                    if new_token:
+                        account["cached_access_token"] = new_token
+                        account["token_expires_at"] = time.time() + expires_in
+                        return new_token
+            except urllib.error.HTTPError as he:
+                last_err = he
+                if he.code in (400, 401, 403):
+                    logger.error(f"OAuth token refresh rejected (HTTP {he.code}) for {account.get('email')}: {he}")
+                    break
+                logger.warning(f"Transient OAuth HTTP {he.code} for {account.get('email')} (attempt {attempt + 1}/3)")
+                if attempt < 2:
+                    time.sleep(0.6 * (attempt + 1))
+            except Exception as e:
+                last_err = e
+                logger.warning(f"Transient OAuth refresh error for {account.get('email')} (attempt {attempt + 1}/3): {e}")
+                if attempt < 2:
+                    time.sleep(0.6 * (attempt + 1))
+
+        logger.error(f"Error refreshing access token for {account.get('email')}: {last_err}")
+        # Graceful fallback: if a cached token hasn't literally expired yet, use it
+        if account.get("cached_access_token") and time.time() < account.get("token_expires_at", 0):
+            return account["cached_access_token"]
+        return None
 
     def add_account(self, token_data: Dict[str, Any], custom_email: Optional[str] = None) -> Dict[str, Any]:
         email = custom_email or self._extract_email_from_token(token_data) or token_data.get("account") or f"account_{len(self.accounts)+1}@google.com"

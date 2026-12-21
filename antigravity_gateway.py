@@ -26,6 +26,10 @@ load_dotenv()
 FALLBACK_THOUGHT_SIGNATURE = "EnMKcQFpFH0THGK4maCY0L0/hcIL8KCaU7AvaZucmekD54tt6ei57DUe7QUcDSdoxvHo/nT0AyiEZpTtyUxpO8hdpGRQnV6DnROv0ll7eS+cCFYmSxDcelly7P6ITpkz/NX5eJS4TeDhRdKfhgOopt/asQ/D"
 THOUGHT_SIG_CACHE: Dict[str, str] = {}
 TOOL_CALL_NAME_CACHE: Dict[str, str] = {}
+# Cache upstream 404 (not-yet-provisioned model like gemini-helium) per account for 15 min
+# so requests route immediately with zero extra latency while auto-upgrading once Google enables it.
+MODEL_404_CACHE: Dict[str, float] = {}
+MODEL_404_TTL_SECONDS = 900
 
 
 def sanitize_parameters_schema(schema: Any, root_defs: Optional[dict] = None) -> dict:
@@ -169,40 +173,55 @@ def get_active_access_token() -> str:
         "grant_type": "refresh_token"
     }).encode("utf-8")
 
-    req = urllib.request.Request("https://oauth2.googleapis.com/token", data=data, method="POST")
-    try:
-        with urllib.request.urlopen(req, context=SSL_CTX, timeout=15) as r:
-            res = json.loads(r.read().decode("utf-8"))
-            tok = res.get("access_token")
-            exp = res.get("expires_in", 3600)
-            token_cache["access_token"] = tok
-            token_cache["expires_at"] = now + exp
-            logger.info("Refreshed Antigravity Pro token (expires in %ds)", exp)
+    last_refresh_err = None
+    for attempt in range(3):
+        req = urllib.request.Request("https://oauth2.googleapis.com/token", data=data, method="POST")
+        try:
+            with urllib.request.urlopen(req, context=SSL_CTX, timeout=15) as r:
+                res = json.loads(r.read().decode("utf-8"))
+                tok = res.get("access_token")
+                exp = res.get("expires_in", 3600)
+                if not tok:
+                    raise RuntimeError("Empty access_token in OAuth response")
+                token_cache["access_token"] = tok
+                token_cache["expires_at"] = time.time() + exp
+                logger.info("Refreshed Antigravity Pro token (expires in %ds)", exp)
 
-            try:
-                from pathlib import Path
-                for p in [Path("/root/.gemini/antigravity-cli/antigravity-oauth-token"), Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"]:
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                    tok_data = {
-                        "token": {
-                            "access_token": tok,
-                            "token_type": "Bearer",
-                            "refresh_token": OAUTH_REFRESH_TOKEN,
-                            "expiry": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now + exp))
-                        },
-                        "auth_method": "consumer",
-                        "account": "aleksieievroman@gmail.com"
-                    }
-                    p.write_text(json.dumps(tok_data, indent=2), encoding="utf-8")
-            except Exception as pe:
-                logger.warning("Could not write token file: %s", pe)
+                try:
+                    from pathlib import Path
+                    fallback_email = os.getenv("ANTIGRAVITY_ACCOUNT_EMAIL", "xjanowskiy@gmail.com")
+                    for p in [Path("/root/.gemini/antigravity-cli/antigravity-oauth-token"), Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"]:
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        tok_data = {
+                            "token": {
+                                "access_token": tok,
+                                "token_type": "Bearer",
+                                "refresh_token": OAUTH_REFRESH_TOKEN,
+                                "expiry": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + exp))
+                            },
+                            "auth_method": "consumer",
+                            "account": fallback_email
+                        }
+                        p.write_text(json.dumps(tok_data, indent=2), encoding="utf-8")
+                except Exception as pe:
+                    logger.warning("Could not write token file: %s", pe)
 
-            return tok
-    except Exception as e:
-        logger.error("Token refresh error: %s", e)
-        if token_cache["access_token"]:
-            return token_cache["access_token"]
-        raise RuntimeError(f"Antigravity auth failed: {e}")
+                return tok
+        except urllib.error.HTTPError as he:
+            last_refresh_err = he
+            if he.code in (400, 401, 403):
+                break
+            if attempt < 2:
+                time.sleep(0.6 * (attempt + 1))
+        except Exception as e:
+            last_refresh_err = e
+            if attempt < 2:
+                time.sleep(0.6 * (attempt + 1))
+
+    logger.error("Token refresh error: %s", last_refresh_err)
+    if token_cache["access_token"]:
+        return token_cache["access_token"]
+    raise RuntimeError(f"Antigravity auth failed: {last_refresh_err}")
 
 
 def verify_auth(request: Request, authorization: Optional[str] = Header(None), x_api_key: Optional[str] = Header(None)):
@@ -484,6 +503,8 @@ def convert_openai_to_gemini(req_data: dict) -> dict:
     if req_data.get("max_tokens") is not None:
         gen_cfg["maxOutputTokens"] = req_data["max_tokens"]
     effort = str(req_data.get("reasoning_effort") or "").strip().upper()
+    if effort == "XHIGH":
+        effort = "HIGH"
     if effort in ("LOW", "MEDIUM", "HIGH"):
         gen_cfg["thinkingConfig"] = {"thinkingLevel": effort}
     if gen_cfg:
@@ -885,28 +906,49 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
             "gemini-3.1-flash-image",
         }
         models_to_try = list(default_chain)
+        preferred_thinking_level = None
         if requested_model:
             rm = requested_model.strip().lower()
             if rm in ("gemini-nano-banana-3", "nano-banana-3", "nano-banana"):
                 models_to_try = ["gemini-nano-banana-3", "gemini-3.1-flash-image"]
             elif rm in ("gemini-3.1-flash-image", "flash-image"):
                 models_to_try = ["gemini-3.1-flash-image", "gemini-nano-banana-3"]
-            elif rm in ("gemini-4-hydrogen-medium", "hydrogen-medium", "gemini-4-hydrogen"):
+            elif "helium" in rm:
+                # Auto-use native gemini-helium if/when Google enables it on this account, seamlessly falling back to Hydrogen
+                models_to_try = ["gemini-helium"] + list(default_chain)
+                if "low" in rm:
+                    preferred_thinking_level = "LOW"
+                elif "high" in rm:
+                    preferred_thinking_level = "HIGH"
+                else:
+                    preferred_thinking_level = "MEDIUM"
+            elif rm in ("gemini-4-hydrogen-medium", "gemini-4-hydrogen-med", "hydrogen-medium", "gemini-4-hydrogen"):
                 models_to_try = list(default_chain)
+                preferred_thinking_level = "MEDIUM"
+            elif "hydrogen" in rm:
+                models_to_try = list(default_chain)
+                if "low" in rm:
+                    preferred_thinking_level = "LOW"
+                elif "high" in rm:
+                    preferred_thinking_level = "HIGH"
+                else:
+                    preferred_thinking_level = "MEDIUM"
             elif rm in exact_upstream_models:
                 models_to_try = [rm] + [m for m in default_chain if m != rm]
             elif any(k in rm for k in ("image", "banana", "dall-e")):
                 models_to_try = list(image_chain)
-            elif any(k in rm for k in ("hydrogen", "gemini-4", "pro", "opus", "gpt-4o", "sonnet", "claude")):
+            elif any(k in rm for k in ("gemini-4", "carbon", "neon", "argon", "pro", "opus", "gpt-4o", "sonnet", "claude")):
                 models_to_try = list(default_chain)
+                if "high" in rm:
+                    preferred_thinking_level = "HIGH"
             elif "lite" in rm:
                 models_to_try = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash", "gemini-2.5-flash"]
             elif "3.8" in rm or "flash" in rm:
                 models_to_try = ["gemini-3.8-flash-tiered", "gemini-4-hydrogen-sonar", "gemini-3-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
 
+        # daily-cloudcode-pa is the active endpoint for this tier; cloudcode-pa returns blanket 429 on aicode-consumers
         hosts = [
             "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent",
-            "https://cloudcode-pa.googleapis.com/v1internal:generateContent",
         ]
         headers = {
             "Authorization": f"Bearer {access_token}",
@@ -916,95 +958,156 @@ def call_gemini_backend(gemini_payload: dict, requested_model: Optional[str] = N
 
         quota_exhausted_on_account = False
         account_hit_transient_429 = False
+        refreshed_401_once = False
+        disable_thinking_for_model = False
+        acc_cache_key = (current_account.get("id") if current_account else None) or "default"
         model_idx = 0
         while model_idx < len(models_to_try):
             model_name = models_to_try[model_idx]
+
+            # Skip models recently confirmed HTTP 404 on this account (re-probed automatically every 15 min)
+            cache_key = f"{acc_cache_key}:{model_name}"
+            cached_404_until = MODEL_404_CACHE.get(cache_key, 0)
+            if cached_404_until and time.time() < cached_404_until and model_idx < len(models_to_try) - 1:
+                disable_thinking_for_model = False
+                model_idx += 1
+                continue
+
             req_payload = copy.deepcopy(working_payload)
-            if model_name == "gemini-4-hydrogen-sonar":
+            if disable_thinking_for_model:
+                req_payload.get("generationConfig", {}).pop("thinkingConfig", None)
+            elif model_name in ("gemini-4-hydrogen-sonar", "gemini-helium"):
                 gc = req_payload.setdefault("generationConfig", {})
                 if "thinkingConfig" not in gc:
-                    gc["thinkingConfig"] = {"thinkingLevel": "MEDIUM"}
+                    gc["thinkingConfig"] = {"thinkingLevel": preferred_thinking_level or "MEDIUM"}
             elif model_name in ("gemini-nano-banana-3", "gemini-3.1-flash-image"):
                 gc = req_payload.setdefault("generationConfig", {})
                 gc.setdefault("responseModalities", ["IMAGE", "TEXT"])
                 gc.pop("thinkingConfig", None)
 
-            hosts_for_model = hosts[:1] if account_hit_transient_429 else hosts
-            retry_same_model_compacted = False
+            hosts_for_model = hosts
+            retry_same_model = False
 
             for host_idx, url in enumerate(hosts_for_model):
-                envelope = {
-                    "project": "aicode-consumers",
-                    "model": model_name,
-                    "requestId": str(uuid.uuid4()),
-                    "request": req_payload
-                }
-                data_bytes = json.dumps(envelope).encode("utf-8")
-                req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
-                try:
-                    with urllib.request.urlopen(req, context=SSL_CTX, timeout=90) as resp:
-                        resp_json = json.loads(resp.read().decode("utf-8"))
-                        actual_resp = resp_json.get("response", resp_json)
-                        return actual_resp, model_name
-                except urllib.error.HTTPError as he:
-                    err_body = ""
+                max_transient_attempts = 2
+                for attempt in range(max_transient_attempts):
+                    envelope = {
+                        "project": "aicode-consumers",
+                        "model": model_name,
+                        "requestId": str(uuid.uuid4()),
+                        "request": req_payload
+                    }
+                    data_bytes = json.dumps(envelope).encode("utf-8")
+                    req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
                     try:
-                        err_body = he.read().decode("utf-8")
-                    except Exception:
-                        pass
-                    retry_after = _parse_retry_after(he.headers, default_seconds=15) if he.code == 429 else None
-                    logger.warning(f"Antigravity model {model_name} ({url.split('//')[1].split('/')[0]}) HTTP {he.code}: {err_body[:200]}")
-                    last_error = GatewayUpstreamError(
-                        f"HTTP {he.code} from {model_name}: {err_body[:300]}",
-                        code=he.code,
-                        retry_after=retry_after,
-                    )
-                    if he.code == 400:
-                        raise last_error
-                    if he.code in (401, 403):
-                        logger.warning(f"Account {current_account.get('email') if current_account else 'default'} auth/verification error (HTTP {he.code}). Marking disabled and switching account...")
-                        if current_account and account_mgr:
-                            account_mgr.mark_account_disabled(current_account["id"], reason=f"HTTP {he.code}")
-                        quota_exhausted_on_account = True
-                        break
-                    if he.code == 429 or "RESOURCE_EXHAUSTED" in err_body or "quota" in err_body.lower():
-                        is_hard_quota = ("individual quota reached" in err_body.lower()) or ("resets in" in err_body.lower())
-                        if not is_hard_quota and not compacted_once:
-                            compacted_payload, did_compact = _compact_stale_tool_outputs(working_payload)
-                            compacted_once = True
-                            if did_compact:
-                                logger.warning(f"Hit transient 429 on {model_name}; compacted stale old tool outputs, sleeping 2.5s and retrying {model_name} once...")
-                                working_payload = compacted_payload
-                                time.sleep(2.5)
-                                retry_same_model_compacted = True
+                        with urllib.request.urlopen(req, context=SSL_CTX, timeout=90) as resp:
+                            resp_json = json.loads(resp.read().decode("utf-8"))
+                            actual_resp = resp_json.get("response", resp_json)
+                            if not actual_resp or not actual_resp.get("candidates"):
+                                logger.warning(f"Antigravity model {model_name} returned empty/no-candidates response (attempt {attempt + 1}/{max_transient_attempts})")
+                                last_error = GatewayUpstreamError(f"Empty response from {model_name}", code=502)
+                                if attempt < max_transient_attempts - 1:
+                                    time.sleep(0.8)
+                                    continue
                                 break
-                        if not is_hard_quota and not account_hit_transient_429 and host_idx == 0 and len(hosts_for_model) > 1:
-                            account_hit_transient_429 = True
-                            time.sleep(2.5)
-                            continue
-                        account_hit_transient_429 = True
-                        has_more_accounts = (acc_idx < max_account_attempts - 1)
-                        if has_more_accounts:
-                            cooldown = 300 if is_hard_quota else 10
-                            logger.warning(f"Account {current_account.get('email') if current_account else 'default'} hit {'hard' if is_hard_quota else 'transient'} 429. Cooldown {cooldown}s, failing over...")
-                            quota_exhausted_on_account = True
-                            if current_account and account_mgr:
-                                account_mgr.mark_account_quota_exhausted(current_account["id"], cooldown_seconds=cooldown)
+                            MODEL_404_CACHE.pop(cache_key, None)
+                            return actual_resp, model_name
+                    except urllib.error.HTTPError as he:
+                        err_body = ""
+                        try:
+                            err_body = he.read().decode("utf-8")
+                        except Exception:
+                            pass
+                        retry_after = _parse_retry_after(he.headers, default_seconds=15) if he.code == 429 else None
+                        logger.warning(f"Antigravity model {model_name} ({url.split('//')[1].split('/')[0]}) HTTP {he.code}: {err_body[:200]}")
+                        last_error = GatewayUpstreamError(
+                            f"HTTP {he.code} from {model_name}: {err_body[:300]}",
+                            code=he.code,
+                            retry_after=retry_after,
+                        )
+                        if he.code == 400:
+                            if "thinking" in err_body.lower() and not disable_thinking_for_model and req_payload.get("generationConfig", {}).get("thinkingConfig"):
+                                logger.warning(f"Thinking config rejected on {model_name}; retrying once without thinkingConfig...")
+                                disable_thinking_for_model = True
+                                retry_same_model = True
+                                break
+                            raise last_error
+                        if he.code == 404:
+                            # Model not provisioned on this account yet (e.g. gemini-helium); cache 15m and move immediately to next model
+                            MODEL_404_CACHE[cache_key] = time.time() + MODEL_404_TTL_SECONDS
                             break
-                        else:
-                            logger.warning(f"Last/only account hit 429 on {model_name}; pausing 3.0s before next fallback model...")
-                            time.sleep(3.0)
+                        if he.code == 401 and not refreshed_401_once:
+                            logger.warning(f"HTTP 401 on {model_name}; forcing OAuth access token refresh and retrying...")
+                            refreshed_401_once = True
+                            if current_account:
+                                current_account["cached_access_token"] = None
+                                current_account["token_expires_at"] = 0
+                            token_cache["access_token"] = None
+                            token_cache["expires_at"] = 0
+                            new_tok = None
+                            if current_account and account_mgr:
+                                new_tok = account_mgr.get_access_token_for_account(current_account, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET)
+                            if not new_tok:
+                                try:
+                                    new_tok = get_active_access_token()
+                                except Exception:
+                                    new_tok = None
+                            if new_tok:
+                                access_token = new_tok
+                                headers["Authorization"] = f"Bearer {access_token}"
+                                retry_same_model = True
+                                break
+                        if he.code in (401, 403):
+                            has_more_accounts = (acc_idx < max_account_attempts - 1)
+                            logger.warning(f"Account {current_account.get('email') if current_account else 'default'} auth/verification error (HTTP {he.code}).")
+                            if has_more_accounts and current_account and account_mgr:
+                                account_mgr.mark_account_disabled(current_account["id"], reason=f"HTTP {he.code}")
+                            quota_exhausted_on_account = True
+                            break
+                        if he.code == 429 or "RESOURCE_EXHAUSTED" in err_body or "quota" in err_body.lower():
+                            is_hard_quota = ("individual quota reached" in err_body.lower()) or ("resets in" in err_body.lower())
+                            if not is_hard_quota and not compacted_once:
+                                compacted_payload, did_compact = _compact_stale_tool_outputs(working_payload)
+                                compacted_once = True
+                                if did_compact:
+                                    logger.warning(f"Hit transient 429 on {model_name}; compacted stale old tool outputs, sleeping 2.5s and retrying {model_name} once...")
+                                    working_payload = compacted_payload
+                                    time.sleep(2.5)
+                                    retry_same_model = True
+                                    break
+                            account_hit_transient_429 = True
+                            has_more_accounts = (acc_idx < max_account_attempts - 1)
+                            if has_more_accounts:
+                                cooldown = 300 if is_hard_quota else 10
+                                logger.warning(f"Account {current_account.get('email') if current_account else 'default'} hit {'hard' if is_hard_quota else 'transient'} 429. Cooldown {cooldown}s, failing over...")
+                                quota_exhausted_on_account = True
+                                if current_account and account_mgr:
+                                    account_mgr.mark_account_quota_exhausted(current_account["id"], cooldown_seconds=cooldown)
+                                break
+                            else:
+                                logger.warning(f"Last/only account hit 429 on {model_name}; pausing 2.0s before next fallback model...")
+                                time.sleep(2.0)
+                                break
+                        if he.code in (500, 502, 503, 504) and attempt < max_transient_attempts - 1:
+                            logger.warning(f"Transient upstream HTTP {he.code} on {model_name}; retrying in 1.0s...")
+                            time.sleep(1.0)
                             continue
-                    continue
-                except Exception as e:
-                    logger.warning(f"Antigravity model {model_name} error: {e}")
-                    if not isinstance(last_error, GatewayUpstreamError):
-                        last_error = e
-                    continue
-            if retry_same_model_compacted:
+                        break
+                    except Exception as e:
+                        logger.warning(f"Antigravity model {model_name} error (attempt {attempt + 1}/{max_transient_attempts}): {e}")
+                        if not isinstance(last_error, GatewayUpstreamError):
+                            last_error = GatewayUpstreamError(f"Network error on {model_name}: {e}", code=502)
+                        if attempt < max_transient_attempts - 1 and not isinstance(e, TimeoutError):
+                            time.sleep(0.8)
+                            continue
+                        break
+                if retry_same_model or quota_exhausted_on_account:
+                    break
+            if retry_same_model:
                 continue
             if quota_exhausted_on_account:
                 break
+            disable_thinking_for_model = False
             model_idx += 1
 
     if last_error:
@@ -1018,8 +1121,14 @@ def list_models():
     return {
         "object": "list",
         "data": [
+            {"id": "gemini-helium", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-helium-low", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-helium-medium", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-helium-high", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-4-hydrogen-sonar", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-4-hydrogen-medium", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-4-hydrogen-med", "object": "model", "owned_by": "antigravity", "permission": []},
+            {"id": "gemini-4-hydrogen-high", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-nano-banana-3", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3.1-flash-image", "object": "model", "owned_by": "antigravity", "permission": []},
             {"id": "gemini-3.8-flash-tiered", "object": "model", "owned_by": "antigravity", "permission": []},
@@ -1341,7 +1450,7 @@ async def openai_chat_completions(request: Request):
             if hasattr(saved_primary_err, 'code') and isinstance(saved_primary_err.code, int):
                 status_code = saved_primary_err.code
             retry_after = getattr(saved_primary_err, 'retry_after', None)
-        logger.error(f"Antigravity completions error (HTTP {status_code}): {err_msg}")
+        logger.error(f"Antigravity completions error (HTTP {status_code}, model={requested_model}): {err_msg}")
         resp_headers = {"Retry-After": str(retry_after or 15)} if status_code == 429 else None
         return JSONResponse(
             status_code=status_code,
